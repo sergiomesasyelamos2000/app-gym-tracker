@@ -70,8 +70,32 @@ async function fetchAndCacheRoutines(): Promise<RoutineResponseDto[]> {
   const routines = await apiFetch<RoutineResponseDto[]>("routines", {
     method: "GET",
   });
-  await AsyncStorage.setItem(ROUTINES_CACHE_KEY, JSON.stringify(routines));
-  return routines;
+
+  // Preserve unsynced / pending local routines when refreshing from server.
+  const existing = (await readRoutinesCache()) ?? [];
+  const pendingLocals = existing.filter((routine) => {
+    const id = String(routine.id || "");
+    const isPending = Boolean(
+      (routine as RoutineResponseDto & { _isPending?: boolean })._isPending
+    );
+    return id.startsWith("local_") || isPending;
+  });
+
+  const byId = new Map<string, RoutineResponseDto>();
+  for (const routine of routines) {
+    byId.set(String(routine.id), routine);
+  }
+  for (const local of pendingLocals) {
+    const id = String(local.id);
+    // Always keep pure local ids; keep pending edits over stale server copies.
+    if (id.startsWith("local_") || !byId.has(id) || (local as { _isPending?: boolean })._isPending) {
+      byId.set(id, local);
+    }
+  }
+
+  const merged = Array.from(byId.values());
+  await AsyncStorage.setItem(ROUTINES_CACHE_KEY, JSON.stringify(merged));
+  return merged;
 }
 
 /**

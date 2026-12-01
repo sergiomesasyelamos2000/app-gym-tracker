@@ -141,6 +141,7 @@ export function isRoutineSyncOperation(
 /**
  * Add operation to sync queue.
  * UPSERT_LAYOUT is coalesced (only the latest layout op is kept).
+ * UPDATE_ROUTINE is coalesced per routine id (latest wins).
  */
 export async function addToSyncQueue<T extends SyncOperationType>(
   type: T,
@@ -160,6 +161,17 @@ export async function addToSyncQueue<T extends SyncOperationType>(
 
     if (type === "UPSERT_LAYOUT") {
       queue = queue.filter((op) => op.type !== "UPSERT_LAYOUT");
+    }
+
+    if (type === "UPDATE_ROUTINE") {
+      const routineId = (payload as { id: string }).id;
+      queue = queue.filter(
+        (op) =>
+          !(
+            op.type === "UPDATE_ROUTINE" &&
+            (op.payload as { id: string }).id === routineId
+          )
+      );
     }
 
     queue.push(operation);

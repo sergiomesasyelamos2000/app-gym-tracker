@@ -1299,20 +1299,18 @@ export default function WorkoutScreen() {
         </Text>
         <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
           {neverSynced
-            ? "Conéctate a internet una vez para descargar tus rutinas. Después podrás usarlas sin conexión."
+            ? "Puedes crear rutinas sin conexión; se sincronizarán al recuperar internet. Si ya tenías rutinas en la nube, conéctate una vez para descargarlas."
             : "Crea tu primera rutina para empezar a entrenar"}
         </Text>
-        {neverSynced ? null : (
-          <TouchableOpacity
-            style={[styles.emptyCta, { backgroundColor: theme.primary }]}
-            onPress={handleCreateRoutine}
-            activeOpacity={0.9}
-          >
-            <Text style={[styles.emptyCtaText, { color: theme.onPrimary }]}>
-              Crear rutina
-            </Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          style={[styles.emptyCta, { backgroundColor: theme.primary }]}
+          onPress={handleCreateRoutine}
+          activeOpacity={0.9}
+        >
+          <Text style={[styles.emptyCtaText, { color: theme.onPrimary }]}>
+            Crear rutina
+          </Text>
+        </TouchableOpacity>
       </View>
     );
   };

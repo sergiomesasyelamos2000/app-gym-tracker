@@ -243,9 +243,10 @@ async function syncCreateRoutine(operation: PendingOperation): Promise<void> {
 
   const routine = operation.payload as RoutineRequestDto & { id?: string };
   const localId = routine.id || "";
+  const { id: _localId, ...routineBody } = routine;
 
-  // Save to backend
-  const savedRoutine = await saveRoutine(routine);
+  // Save to backend without the local-only id
+  const savedRoutine = await saveRoutine(routineBody as RoutineRequestDto);
 
   // Update local cache with server ID
   if (localId) {
@@ -253,6 +254,7 @@ async function syncCreateRoutine(operation: PendingOperation): Promise<void> {
 
     // Update any sessions that reference this routine
     await updateSessionRoutineIds(localId, savedRoutine.id);
+    await rewritePendingRoutineIds(localId, savedRoutine.id);
   }
 }
 
@@ -791,8 +793,82 @@ async function updateLocalRoutineId(
         JSON.stringify(updatedMain)
       );
     }
+
+    // Remap individual detail cache key
+    const individualKey = `@routine_${localId}`;
+    const individualStr = await AsyncStorage.getItem(individualKey);
+    if (individualStr) {
+      try {
+        const individual = JSON.parse(individualStr) as RoutineResponseDto;
+        await AsyncStorage.setItem(
+          `@routine_${serverId}`,
+          JSON.stringify({ ...individual, id: serverId, _isPending: false })
+        );
+      } catch {
+        // ignore corrupt individual cache
+      }
+      await AsyncStorage.removeItem(individualKey);
+    }
   } catch (error) {
     console.error("[AutoSync] Failed to update routine ID mapping:", error);
+  }
+}
+
+/**
+ * Rewrite pending UPDATE/DELETE/layout ops that still reference a local routine id.
+ */
+async function rewritePendingRoutineIds(
+  localId: string,
+  serverId: string
+): Promise<void> {
+  try {
+    const operations = await getPendingOperations();
+    const updated = operations.map((op) => {
+      if (
+        op.type === "UPDATE_ROUTINE" &&
+        (op.payload as { id: string }).id === localId
+      ) {
+        return {
+          ...op,
+          payload: { ...op.payload, id: serverId },
+        };
+      }
+      if (
+        op.type === "DELETE_ROUTINE" &&
+        (op.payload as { id: string }).id === localId
+      ) {
+        return {
+          ...op,
+          payload: { ...op.payload, id: serverId },
+        };
+      }
+      if (op.type === "UPSERT_LAYOUT") {
+        const layout = op.payload as RoutineLayoutRequestDto;
+        return {
+          ...op,
+          payload: {
+            rootOrder: layout.rootOrder.map((item) =>
+              item.type === "routine" && item.id === localId
+                ? { ...item, id: serverId }
+                : item
+            ),
+            folders: layout.folders.map((folder) => ({
+              ...folder,
+              routineIds: folder.routineIds.map((routineId) =>
+                routineId === localId ? serverId : routineId
+              ),
+            })),
+          },
+        };
+      }
+      return op;
+    });
+    await AsyncStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(updated));
+  } catch (error) {
+    console.error(
+      "[AutoSync] Failed to rewrite pending routine entity IDs:",
+      error
+    );
   }
 }
 

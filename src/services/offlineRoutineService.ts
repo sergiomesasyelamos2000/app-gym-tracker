@@ -127,7 +127,11 @@ export async function saveRoutineOffline(
   await saveLocalRoutine(localRoutineWithMetadata);
   await updateRoutinesCache(localRoutineWithMetadata); // Add to main cache so it shows in list
   await cacheIndividualRoutineLocally(localRoutineWithMetadata); // Cache individually too
-  await addToSyncQueue("CREATE_ROUTINE", routine);
+  await addToSyncQueue("CREATE_ROUTINE", {
+    ...routine,
+    id: localRoutineWithMetadata.id,
+  });
+  kickSync();
 
   return localRoutineWithMetadata;
 }
@@ -201,7 +205,21 @@ export async function updateRoutineOffline(
   await saveLocalRoutine(localRoutineWithMetadata);
   await updateRoutinesCache(localRoutineWithMetadata); // Update in main cache
   await cacheIndividualRoutineLocally(localRoutineWithMetadata); // Update individual cache
-  await addToSyncQueue("UPDATE_ROUTINE", { id, routine });
+
+  if (id.startsWith("local_")) {
+    // Still unsynced: fold edits into the pending CREATE (nutrition parity).
+    await filterSyncQueue((op) => {
+      if (op.type !== "CREATE_ROUTINE") return true;
+      return (op.payload as RoutineRequestDto & { id?: string }).id !== id;
+    });
+    await addToSyncQueue("CREATE_ROUTINE", {
+      ...routine,
+      id,
+    });
+  } else {
+    await addToSyncQueue("UPDATE_ROUTINE", { id, routine });
+  }
+  kickSync();
 
   return localRoutineWithMetadata;
 }
