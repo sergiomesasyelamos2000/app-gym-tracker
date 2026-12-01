@@ -1,6 +1,5 @@
 /**
  * AsyncStorage keys for nutrition offline SoT (Hevy-style, parallel to routines).
- * Do not use SQLite nutritionOfflineService for new work.
  */
 
 export const NUTRITION_DIARY_CACHE_KEY = "@nutrition_diary_cache_v1";

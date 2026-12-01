@@ -15,8 +15,8 @@ interface SyncProviderProps {
  * Boots background sync (AsyncStorage queue). Intentionally silent (Hevy-style):
  * no offline/pending banners — sync runs under the hood.
  *
- * Note: SQLite init was removed; live offline mutations use AsyncStorage
- * (`offlineRoutineService` / `offlineNutritionService`), not the legacy SQLite stack.
+ * Live offline mutations use AsyncStorage
+ * (`offlineRoutineService` / `offlineNutritionService`) + `@sync_queue`.
  */
 export function SyncProvider({ children }: SyncProviderProps) {
   const setPendingOperations = useSyncStore((s) => s.setPendingOperations);
