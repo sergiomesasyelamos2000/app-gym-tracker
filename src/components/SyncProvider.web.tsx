@@ -4,7 +4,7 @@ interface SyncProviderProps {
   children: React.ReactNode;
 }
 
-// Web fallback: disable native SQLite sync layer on web builds.
+// Web fallback: background AsyncStorage auto-sync is native-only for now.
 export function SyncProvider({ children }: SyncProviderProps) {
   return <>{children}</>;
 }

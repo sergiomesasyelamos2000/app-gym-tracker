@@ -84,7 +84,6 @@ import {
   routineLimitMessage,
 } from "../../../utils/subscriptionHelpers";
 import {
-  duplicateRoutine,
   fetchRoutineFolders,
   findAllRoutines,
   getRoutineById,
@@ -94,6 +93,7 @@ import {
   createRoutineFolderOffline,
   deleteRoutineFolderOffline,
   deleteRoutineOffline,
+  duplicateRoutineOffline,
   renameRoutineFolderOffline,
   saveRoutineLayoutOffline,
 } from "../../../services/offlineRoutineService";
@@ -944,7 +944,7 @@ export default function WorkoutScreen() {
 
       try {
         if (action === "duplicate") {
-          await duplicateRoutine(routine.id);
+          await duplicateRoutineOffline(routine.id);
         } else {
           await deleteRoutineOffline(routine.id);
           removeRoutineFromFolder(routine.id);

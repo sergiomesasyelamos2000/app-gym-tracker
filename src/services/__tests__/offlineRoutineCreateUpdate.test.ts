@@ -4,6 +4,7 @@ import {
   getPendingOperations,
 } from "../syncQueue";
 import {
+  duplicateRoutineOffline,
   saveRoutineOffline,
   updateRoutineOffline,
 } from "../offlineRoutineService";
@@ -19,10 +20,14 @@ jest.mock("@react-native-community/netinfo", () => ({
   },
 }));
 
+const mockGetRoutineById = jest.fn();
+const mockDuplicateRoutine = jest.fn();
 jest.mock("../../features/routine/services/routineService", () => ({
   createRoutineFolder: jest.fn(),
   deleteRoutine: jest.fn(),
   deleteRoutineFolder: jest.fn(),
+  duplicateRoutine: (...args: unknown[]) => mockDuplicateRoutine(...args),
+  getRoutineById: (...args: unknown[]) => mockGetRoutineById(...args),
   renameRoutineFolder: jest.fn(),
   saveRoutine: jest.fn(),
   saveRoutineLayout: jest.fn(),
@@ -114,5 +119,28 @@ describe("offline routine create/update queue wiring", () => {
     expect((updates[0].payload as { routine: { title: string } }).routine.title).toBe(
       "B"
     );
+  });
+
+  it("duplicates offline as a local CREATE with (copia) title", async () => {
+    mockGetRoutineById.mockResolvedValueOnce({
+      id: "server-1",
+      title: "Pull",
+      routineExercises: [
+        {
+          id: "re1",
+          exercise: { id: "ex1", name: "Row" },
+          sets: [{ reps: 10, weight: 40, completed: false }],
+          order: 1,
+        },
+      ],
+    });
+
+    await duplicateRoutineOffline("server-1");
+
+    const ops = await getPendingOperations();
+    expect(ops.some((op) => op.type === "CREATE_ROUTINE")).toBe(true);
+    const create = ops.find((op) => op.type === "CREATE_ROUTINE");
+    expect((create?.payload as { title?: string }).title).toBe("Pull (copia)");
+    expect(mockDuplicateRoutine).not.toHaveBeenCalled();
   });
 });

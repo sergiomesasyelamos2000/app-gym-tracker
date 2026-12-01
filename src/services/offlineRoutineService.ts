@@ -1,5 +1,6 @@
 import type { RoutineSessionEntity } from "@sergiomesasyelamos2000/shared";
 import {
+  ExerciseRequestDto,
   RoutineFolderResponseDto,
   RoutineLayoutRequestDto,
   RoutineRequestDto,
@@ -10,6 +11,8 @@ import {
   createRoutineFolder as apiCreateFolder,
   deleteRoutine as apiDeleteRoutine,
   deleteRoutineFolder as apiDeleteFolder,
+  duplicateRoutine as apiDuplicateRoutine,
+  getRoutineById,
   renameRoutineFolder as apiRenameFolder,
   saveRoutine as apiSaveRoutine,
   saveRoutineLayout as apiSaveLayout,
@@ -415,6 +418,49 @@ async function removeRoutineFromCaches(id: string): Promise<void> {
   } catch {
     // ignore
   }
+}
+
+function toRoutineRequestFromResponse(
+  routine: RoutineResponseDto
+): RoutineRequestDto {
+  const exercises: ExerciseRequestDto[] = (routine.routineExercises || []).map(
+    (re, index) => ({
+      ...re.exercise,
+      sets: re.sets || [],
+      notes: re.notes,
+      restSeconds: re.restSeconds,
+      weightUnit: re.weightUnit,
+      repsType: re.repsType,
+      order: re.order ?? index + 1,
+      supersetWith: re.supersetWith ?? undefined,
+    })
+  );
+
+  return {
+    title: routine.title,
+    exercises,
+  };
+}
+
+/**
+ * Duplicate routine offline-first.
+ * Online (server id): try API duplicate; on failure/offline, local copy + CREATE queue.
+ */
+export async function duplicateRoutineOffline(id: string): Promise<void> {
+  const online = await isOnline();
+  if (online && !id.startsWith("local_")) {
+    try {
+      await apiDuplicateRoutine(id);
+      return;
+    } catch {
+      // fall through to local duplicate
+    }
+  }
+
+  const source = await getRoutineById(id);
+  const request = toRoutineRequestFromResponse(source);
+  request.title = `${source.title} (copia)`;
+  await saveRoutineOffline(request);
 }
 
 /**

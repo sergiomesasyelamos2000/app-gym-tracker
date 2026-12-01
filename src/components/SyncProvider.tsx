@@ -1,6 +1,5 @@
 import NetInfo from "@react-native-community/netinfo";
 import React, { useEffect } from "react";
-import { initDatabase } from "../database/sqliteClient";
 import {
   startAutoSync,
   stopAutoSync,
@@ -13,8 +12,11 @@ interface SyncProviderProps {
 }
 
 /**
- * Boots offline DB + background sync. Intentionally silent (Hevy-style):
+ * Boots background sync (AsyncStorage queue). Intentionally silent (Hevy-style):
  * no offline/pending banners — sync runs under the hood.
+ *
+ * Note: SQLite init was removed; live offline mutations use AsyncStorage
+ * (`offlineRoutineService` / `offlineNutritionService`), not the legacy SQLite stack.
  */
 export function SyncProvider({ children }: SyncProviderProps) {
   const setPendingOperations = useSyncStore((s) => s.setPendingOperations);
@@ -24,8 +26,6 @@ export function SyncProvider({ children }: SyncProviderProps) {
 
     async function initialize() {
       try {
-        await initDatabase();
-        if (cancelled) return;
         const count = await getPendingCount();
         if (cancelled) return;
         setPendingOperations(count);
