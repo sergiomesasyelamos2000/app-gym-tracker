@@ -2,6 +2,7 @@ import { useNavigation } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChatDiaryFoodItem,
   MealType,
   RecognizeFoodResponseDto,
   FoodEntryResponseDto as FoodEntry,
@@ -32,7 +33,15 @@ import { MessageBubble } from "../features/chat/components/MessageBubble";
 import { NutritionChatEmptyState } from "../features/chat/components/NutritionChatEmptyState";
 import { NutritionChatHeader } from "../features/chat/components/NutritionChatHeader";
 import { NutritionChatSkeleton } from "../features/chat/components/NutritionChatSkeleton";
+import {
+  appendFoodToNutritionPlan,
+  describePlanDaysTarget,
+} from "../features/chat/utils/appendFoodToNutritionPlan";
 import ImageModal from "../features/common/components/ImageModal";
+import {
+  getActiveNutritionPlan,
+  updateNutritionPlan,
+} from "../features/nutrition/services/nutritionPlansService";
 import {
   LOW_QUERY_THRESHOLD,
   nutritionChatQuotaBadge,
@@ -152,6 +161,7 @@ export default function NutritionScreen() {
   const [pendingMealType, setPendingMealType] = useState<MealType>("lunch");
   const [pendingGrams, setPendingGrams] = useState("");
   const [savingRecognizedFood, setSavingRecognizedFood] = useState(false);
+  const [savingPlanFood, setSavingPlanFood] = useState(false);
 
   const messages = useMessages();
   const loading = useChatStore(selectLoading);
@@ -450,13 +460,65 @@ export default function NutritionScreen() {
     }
   };
 
-  const handleAddRecognizedFood = (food: RecognizeFoodResponseDto) => {
+  const handleAddRecognizedFood = (
+    food: RecognizeFoodResponseDto,
+    mealType?: MealType
+  ) => {
     const suggestedGrams = Math.round(Number(food.servingSize || 100));
     setPendingFood(food);
-    setPendingMealType("lunch");
+    setPendingMealType(mealType || "lunch");
     setPendingGrams(String(Math.max(1, suggestedGrams)));
     setShowAddFoodModal(true);
   };
+
+  const handleAddFoodToPlan = useCallback(
+    async (food: ChatDiaryFoodItem) => {
+      if (!user?.id) {
+        Alert.alert("Error", "Debes iniciar sesión");
+        return;
+      }
+      if (savingPlanFood) return;
+
+      try {
+        setSavingPlanFood(true);
+        const activePlan = await getActiveNutritionPlan(user.id);
+        if (!activePlan) {
+          Alert.alert(
+            "Sin plan activo",
+            "Activa un plan nutricional para poder añadir alimentos desde el chat."
+          );
+          return;
+        }
+
+        const { planData, daysUpdated } = appendFoodToNutritionPlan(
+          activePlan,
+          food
+        );
+        if (daysUpdated <= 0) {
+          Alert.alert(
+            "No se pudo añadir",
+            "No hay días del plan que coincidan con la propuesta de la IA."
+          );
+          return;
+        }
+
+        await updateNutritionPlan(activePlan.id, { planData });
+        Alert.alert(
+          "Añadido al plan",
+          `${food.name} se añadió a ${describePlanDaysTarget(food.planDays)} (${daysUpdated} día${daysUpdated === 1 ? "" : "s"}).`
+        );
+      } catch (error) {
+        console.error("Error adding food to nutrition plan:", error);
+        Alert.alert(
+          "Error",
+          "No se pudo añadir el alimento al plan nutricional"
+        );
+      } finally {
+        setSavingPlanFood(false);
+      }
+    },
+    [user?.id, savingPlanFood]
+  );
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
@@ -477,9 +539,12 @@ export default function NutritionScreen() {
         message={item}
         onImagePress={handleImagePress}
         onAddRecognizedFood={handleAddRecognizedFood}
+        onAddFoodToPlan={(food) => {
+          void handleAddFoodToPlan(food);
+        }}
       />
     ),
-    [handleImagePress]
+    [handleImagePress, handleAddFoodToPlan, savingPlanFood]
   );
 
   const renderEmptyComponent = useCallback(

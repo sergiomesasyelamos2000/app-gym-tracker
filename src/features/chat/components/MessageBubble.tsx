@@ -1,25 +1,46 @@
 import React, { useState } from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Markdown from "react-native-markdown-display";
-import type { RecognizeFoodResponseDto } from "@sergiomesasyelamos2000/shared";
+import type {
+  ChatDiaryFoodItem,
+  MealType,
+  RecognizeFoodResponseDto,
+} from "@sergiomesasyelamos2000/shared";
 import { useTheme } from "../../../contexts/ThemeContext";
 import type { Message } from "../../../store/useChatStore";
 import { isExportableContent } from "../../../utils/exportUtils";
 import { withOpacity } from "../../../utils/themeStyles";
 import { HEALTH_DISCLAIMER } from "../../common/constants/healthDisclaimer";
 import { HealthSourcesModal } from "../../common/components/HealthSourcesModal";
+import { describePlanDaysTarget } from "../utils/appendFoodToNutritionPlan";
 import { ExportButton } from "./ExportButton";
 
 type Props = {
   message: Message;
   onImagePress?: (uri: string) => void;
-  onAddRecognizedFood?: (food: RecognizeFoodResponseDto) => void;
+  onAddRecognizedFood?: (
+    food: RecognizeFoodResponseDto,
+    mealType?: MealType
+  ) => void;
+  onAddFoodToPlan?: (food: ChatDiaryFoodItem) => void;
 };
+
+const toRecognizedFood = (
+  food: ChatDiaryFoodItem
+): RecognizeFoodResponseDto => ({
+  name: food.name,
+  calories: food.calories ?? null,
+  proteins: food.proteins ?? null,
+  carbs: food.carbs ?? null,
+  fats: food.fats ?? null,
+  servingSize: food.servingSize ?? food.quantity ?? null,
+});
 
 const MessageBubbleComponent: React.FC<Props> = ({
   message,
   onImagePress,
   onAddRecognizedFood,
+  onAddFoodToPlan,
 }) => {
   const { theme } = useTheme();
   const [healthSourcesVisible, setHealthSourcesVisible] = useState(false);
@@ -103,7 +124,13 @@ const MessageBubbleComponent: React.FC<Props> = ({
         );
       }
 
+      const proposedFoods =
+        message.proposedActions?.flatMap((action) =>
+          action.type === "add_diary_entries" ? action.foods : []
+        ) || [];
+
       return (
+        <View>
         <Markdown
           style={{
             body: {
@@ -251,6 +278,83 @@ const MessageBubbleComponent: React.FC<Props> = ({
         >
           {message.text}
         </Markdown>
+        {proposedFoods.length > 0 ? (
+          <View style={styles.foodAnalysisWrapper}>
+            <Text style={[styles.foodMeta, { color: theme.textSecondary }]}>
+              Propuestas
+            </Text>
+            {proposedFoods.map((food, index) => (
+              <View
+                key={`${food.name}-${index}`}
+                style={[
+                  styles.foodCard,
+                  {
+                    backgroundColor: theme.background,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.foodName, { color: theme.text }]}>
+                  {food.name}
+                </Text>
+                <Text style={[styles.foodMeta, { color: theme.textSecondary }]}>
+                  {Math.round(food.calories || 0)} kcal · P{" "}
+                  {Math.round(food.proteins || 0)}g · C{" "}
+                  {Math.round(food.carbs || 0)}g · G{" "}
+                  {Math.round(food.fats || 0)}g
+                </Text>
+                {food.mealType ? (
+                  <Text style={[styles.foodMeta, { color: theme.textSecondary }]}>
+                    Comida: {food.mealType}
+                  </Text>
+                ) : null}
+                <Text style={[styles.foodMeta, { color: theme.textSecondary }]}>
+                  Plan: {describePlanDaysTarget(food.planDays)}
+                </Text>
+                <View style={styles.actionRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.addButton,
+                      styles.actionButton,
+                      { backgroundColor: theme.primary },
+                    ]}
+                    onPress={() =>
+                      onAddRecognizedFood?.(
+                        toRecognizedFood(food),
+                        food.mealType
+                      )
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.addButtonText,
+                        { color: theme.onPrimary },
+                      ]}
+                    >
+                      Agregar al diario
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.addButton,
+                      styles.actionButton,
+                      styles.secondaryButton,
+                      { borderColor: theme.primary },
+                    ]}
+                    onPress={() => onAddFoodToPlan?.(food)}
+                  >
+                    <Text
+                      style={[styles.addButtonText, { color: theme.primary }]}
+                    >
+                      Añadir al plan
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        </View>
       );
     }
 
@@ -367,6 +471,20 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 10,
     alignItems: "center",
+  },
+  actionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 4,
+  },
+  actionButton: {
+    flexGrow: 1,
+    marginTop: 0,
+  },
+  secondaryButton: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
   },
   addButtonText: {
     fontWeight: "700",

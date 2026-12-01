@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   ChatMessageDto,
+  ChatProposedAction,
   RecognizeFoodResponseDto,
 } from "@sergiomesasyelamos2000/shared";
 import {
@@ -63,6 +64,7 @@ export interface Message {
   imageUri?: string;
   type?: "default" | "food-analysis";
   foodAnalysisItems?: RecognizeFoodResponseDto[];
+  proposedActions?: ChatProposedAction[];
 }
 
 interface UserChatData {
@@ -197,6 +199,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
                 id: newNextId,
                 text: data.reply,
                 sender: 'bot',
+                proposedActions: data.proposedActions,
               },
             ],
             nextId: newNextId + 1,
