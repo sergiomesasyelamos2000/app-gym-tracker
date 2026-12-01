@@ -21,7 +21,6 @@ import React, {
   useState,
 } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Animated,
   AppState,
@@ -29,7 +28,6 @@ import {
   FlatList,
   InteractionManager,
   Keyboard,
-  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -84,6 +82,7 @@ import {
   type WorkoutInProgress,
 } from "../../../store/useWorkoutInProgressStore";
 import { CaughtError, getErrorMessage } from "../../../types";
+import { BlockingOverlay } from "../../../ui";
 import CustomToast from "../../../ui/CustomToast";
 import {
   setRestToastKeyboardActive,
@@ -2987,22 +2986,10 @@ export default function RoutineDetailScreen() {
         onDismiss={() => setShowUndoSnackbar(false)}
       />
 
-      <Modal
+      <BlockingOverlay
         visible={isSaving}
-        transparent
-        animationType="none"
-        statusBarTranslucent
-        onRequestClose={() => {
-          // Bloquear cierre por botón físico mientras se guarda.
-        }}
-      >
-        <View style={styles.savingOverlay}>
-          <ActivityIndicator size="large" color={theme.primary} />
-          <Text style={[styles.savingText, { color: theme.text }]}>
-            Guardando rutina...
-          </Text>
-        </View>
-      </Modal>
+        message="Guardando rutina..."
+      />
         </>
       )}
     </View>
@@ -3046,18 +3033,6 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: "stretch",
     zIndex: 9999,
-  },
-  savingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.25)",
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 2000,
-  },
-  savingText: {
-    marginTop: 12,
-    fontSize: RFValue(14),
-    fontWeight: "600",
   },
   reorderBar: {
     flexDirection: "row",

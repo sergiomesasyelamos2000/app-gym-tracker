@@ -2,10 +2,8 @@ import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
-  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -45,6 +43,7 @@ import {
   getErrorMessage,
   getErrorStatusCode,
 } from "../../../types";
+import { BlockingOverlay } from "../../../ui";
 import ExerciseCard from "../components/ExerciseCard/ExerciseCard";
 import { getRoutineById } from "../services/routineService";
 import {
@@ -818,22 +817,10 @@ export default function RoutineEditScreen() {
         </View>
       </View>
 
-      <Modal
+      <BlockingOverlay
         visible={isSaving}
-        transparent
-        animationType="none"
-        statusBarTranslucent
-        onRequestClose={() => {
-          // Bloquear cierre por botón físico mientras se guarda.
-        }}
-      >
-        <View style={styles.savingOverlay}>
-          <ActivityIndicator size="large" color={theme.primary} />
-          <Text style={[styles.savingText, { color: theme.text }]}>
-            Actualizando rutina...
-          </Text>
-        </View>
-      </Modal>
+        message="Actualizando rutina..."
+      />
     </SafeAreaView>
   );
 }
@@ -1062,17 +1049,5 @@ const createStyles = (theme: Theme, isDark: boolean) =>
     },
     textDisabled: {
       opacity: 0.4,
-    },
-    savingOverlay: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(0,0,0,0.25)",
-      justifyContent: "center",
-      alignItems: "center",
-      zIndex: 2000,
-    },
-    savingText: {
-      marginTop: 12,
-      fontSize: RFValue(14),
-      fontWeight: "600",
     },
   });

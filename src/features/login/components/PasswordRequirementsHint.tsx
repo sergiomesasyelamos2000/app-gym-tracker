@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useTheme } from "../../../contexts/ThemeContext";
@@ -13,6 +14,10 @@ export type PasswordRequirementsHintProps = {
   showRequirements: boolean;
   /** Show match line (under confirm field). */
   showMatch: boolean;
+  /**
+   * On short screens: only unmet rules, or a single success line when all pass.
+   */
+  compact?: boolean;
 };
 
 function PasswordRequirementsHintComponent({
@@ -20,6 +25,7 @@ function PasswordRequirementsHintComponent({
   confirmPassword,
   showRequirements,
   showMatch,
+  compact = false,
 }: PasswordRequirementsHintProps) {
   const { theme } = useTheme();
   const requirements = useMemo(
@@ -28,6 +34,16 @@ function PasswordRequirementsHintComponent({
   );
   const match = passwordsMatch(password, confirmPassword);
   const confirmStarted = confirmPassword.length >= 2;
+  const unmet = useMemo(
+    () => requirements.filter((item) => !item.met),
+    [requirements]
+  );
+  const allMet = unmet.length === 0;
+  const visibleRequirements = compact
+    ? allMet
+      ? []
+      : unmet
+    : requirements;
 
   if (!showRequirements && !showMatch) {
     return null;
@@ -37,33 +53,53 @@ function PasswordRequirementsHintComponent({
     <View style={styles.container} accessibilityRole="summary">
       {showRequirements && (
         <View style={styles.list}>
-          {requirements.map((item) => {
-            const color = item.met ? theme.success : theme.textSecondary;
-            return (
-              <View key={item.id} style={styles.row}>
-                <Text style={[styles.mark, { color }]}>
-                  {item.met ? "✓" : "○"}
-                </Text>
-                <Text style={[styles.label, { color }]}>{item.label}</Text>
-              </View>
-            );
-          })}
+          {compact && allMet && password.length > 0 ? (
+            <View style={styles.row}>
+              <Ionicons
+                name="checkmark-circle"
+                size={16}
+                color={theme.success}
+              />
+              <Text style={[styles.label, { color: theme.success }]}>
+                Requisitos cumplidos
+              </Text>
+            </View>
+          ) : (
+            visibleRequirements.map((item) => {
+              const color = item.met ? theme.success : theme.warning;
+              return (
+                <View key={item.id} style={styles.row}>
+                  <Ionicons
+                    name={item.met ? "checkmark-circle" : "ellipse-outline"}
+                    size={16}
+                    color={color}
+                  />
+                  <Text style={[styles.label, { color }]}>{item.label}</Text>
+                </View>
+              );
+            })
+          )}
         </View>
       )}
 
       {showMatch && confirmStarted && (
-        <Text
-          style={[
-            styles.match,
-            {
-              color: match ? theme.success : theme.error,
-            },
-          ]}
-        >
-          {match
-            ? "Las contraseñas coinciden"
-            : "Las contraseñas no coinciden"}
-        </Text>
+        <View style={styles.row}>
+          <Ionicons
+            name={match ? "checkmark-circle" : "close-circle"}
+            size={16}
+            color={match ? theme.success : theme.error}
+          />
+          <Text
+            style={[
+              styles.match,
+              { color: match ? theme.success : theme.error },
+            ]}
+          >
+            {match
+              ? "Las contraseñas coinciden"
+              : "Las contraseñas no coinciden"}
+          </Text>
+        </View>
       )}
     </View>
   );
@@ -76,25 +112,21 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   list: {
-    gap: 3,
+    gap: 4,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  mark: {
-    fontSize: 12,
-    fontWeight: "700",
-    width: 14,
-  },
   label: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "500",
+    flexShrink: 1,
   },
   match: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
-    marginTop: 2,
+    flexShrink: 1,
   },
 });

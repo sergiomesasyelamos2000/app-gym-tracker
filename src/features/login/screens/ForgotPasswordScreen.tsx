@@ -1,4 +1,5 @@
 import { useNavigation, useRoute } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -12,6 +13,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -51,7 +53,14 @@ export default function ForgotPasswordScreen() {
   const [showPasswordRequirements, setShowPasswordRequirements] =
     useState(false);
   const [showPasswordMatch, setShowPasswordMatch] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [emailFocused, setEmailFocused] = useState(false);
+  const [newPasswordFocused, setNewPasswordFocused] = useState(false);
+  const [confirmPasswordFocused, setConfirmPasswordFocused] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const { height: windowHeight } = useWindowDimensions();
+  const isCompactHeight = windowHeight < 700;
   const [resendSecondsLeft, setResendSecondsLeft] = useState(0);
   const [activeOtpIndex, setActiveOtpIndex] = useState(0);
   const [otpErrorActive, setOtpErrorActive] = useState(false);
@@ -288,9 +297,7 @@ export default function ForgotPasswordScreen() {
             style={[
               styles.card,
               {
-                backgroundColor: isDark
-                  ? "rgba(255,255,255,0.05)"
-                  : "rgba(255,255,255,0.9)",
+                backgroundColor: theme.card,
                 borderColor: theme.border,
               },
             ]}
@@ -328,8 +335,8 @@ export default function ForgotPasswordScreen() {
               style={[
                 styles.input,
                 {
-                  backgroundColor: theme.card,
-                  borderColor: theme.border,
+                  backgroundColor: theme.inputBackground,
+                  borderColor: emailFocused ? theme.primary : theme.inputBorder,
                   color: theme.text,
                 },
               ]}
@@ -340,6 +347,8 @@ export default function ForgotPasswordScreen() {
               value={email}
               onChangeText={setEmail}
               editable={!isLoading && step === "request"}
+              onFocus={() => setEmailFocused(true)}
+              onBlur={() => setEmailFocused(false)}
             />
 
             {step === "request" ? (
@@ -349,9 +358,16 @@ export default function ForgotPasswordScreen() {
                 disabled={isLoading}
               >
                 {isLoading ? (
-                  <ActivityIndicator color="#FFF" />
+                  <ActivityIndicator color={theme.onPrimary} />
                 ) : (
-                  <Text style={styles.primaryButtonText}>Enviar código</Text>
+                  <Text
+                    style={[
+                      styles.primaryButtonText,
+                      { color: theme.onPrimary },
+                    ]}
+                  >
+                    Enviar código
+                  </Text>
                 )}
               </TouchableOpacity>
             ) : (
@@ -420,48 +436,119 @@ export default function ForgotPasswordScreen() {
                   </View>
                 </Animated.View>
 
-                <TextInput
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: theme.card,
-                      borderColor: theme.border,
-                      color: theme.text,
-                    },
-                  ]}
-                  placeholder="Nueva contraseña"
-                  placeholderTextColor={theme.textTertiary}
-                  secureTextEntry
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  editable={!isLoading}
-                  onBlur={() => setShowPasswordRequirements(true)}
-                />
+                <View style={styles.passwordGroup}>
+                  <View
+                    style={[
+                      styles.passwordInputContainer,
+                      {
+                        backgroundColor: theme.inputBackground,
+                        borderColor: newPasswordFocused
+                          ? theme.primary
+                          : theme.inputBorder,
+                      },
+                    ]}
+                  >
+                    <TextInput
+                      style={[
+                        styles.input,
+                        styles.passwordInput,
+                        { color: theme.text },
+                      ]}
+                      placeholder="Nueva contraseña"
+                      placeholderTextColor={theme.textTertiary}
+                      secureTextEntry={!showNewPassword}
+                      value={newPassword}
+                      onChangeText={setNewPassword}
+                      editable={!isLoading}
+                      onFocus={() => {
+                        setNewPasswordFocused(true);
+                        setShowPasswordRequirements(true);
+                      }}
+                      onBlur={() => {
+                        setNewPasswordFocused(false);
+                        setShowPasswordRequirements(true);
+                      }}
+                    />
+                    <TouchableOpacity
+                      style={styles.eyeButton}
+                      onPress={() => setShowNewPassword((prev) => !prev)}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons
+                        name={
+                          showNewPassword ? "eye-off-outline" : "eye-outline"
+                        }
+                        size={20}
+                        color={theme.textSecondary}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                  <PasswordRequirementsHint
+                    password={newPassword}
+                    confirmPassword={confirmPassword}
+                    showRequirements={
+                      showPasswordRequirements || newPassword.length > 0
+                    }
+                    showMatch={false}
+                    compact={isCompactHeight}
+                  />
+                </View>
 
-                <TextInput
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: theme.card,
-                      borderColor: theme.border,
-                      color: theme.text,
-                    },
-                  ]}
-                  placeholder="Confirmar nueva contraseña"
-                  placeholderTextColor={theme.textTertiary}
-                  secureTextEntry
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  editable={!isLoading}
-                  onBlur={() => setShowPasswordMatch(true)}
-                />
-
-                <PasswordRequirementsHint
-                  password={newPassword}
-                  confirmPassword={confirmPassword}
-                  showRequirements={showPasswordRequirements}
-                  showMatch={showPasswordMatch || confirmPassword.length > 0}
-                />
+                <View style={styles.passwordGroup}>
+                  <View
+                    style={[
+                      styles.passwordInputContainer,
+                      {
+                        backgroundColor: theme.inputBackground,
+                        borderColor: confirmPasswordFocused
+                          ? theme.primary
+                          : theme.inputBorder,
+                      },
+                    ]}
+                  >
+                    <TextInput
+                      style={[
+                        styles.input,
+                        styles.passwordInput,
+                        { color: theme.text },
+                      ]}
+                      placeholder="Confirmar nueva contraseña"
+                      placeholderTextColor={theme.textTertiary}
+                      secureTextEntry={!showConfirmPassword}
+                      value={confirmPassword}
+                      onChangeText={setConfirmPassword}
+                      editable={!isLoading}
+                      onFocus={() => setConfirmPasswordFocused(true)}
+                      onBlur={() => {
+                        setConfirmPasswordFocused(false);
+                        setShowPasswordMatch(true);
+                      }}
+                    />
+                    <TouchableOpacity
+                      style={styles.eyeButton}
+                      onPress={() => setShowConfirmPassword((prev) => !prev)}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons
+                        name={
+                          showConfirmPassword
+                            ? "eye-off-outline"
+                            : "eye-outline"
+                        }
+                        size={20}
+                        color={theme.textSecondary}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                  <PasswordRequirementsHint
+                    password={newPassword}
+                    confirmPassword={confirmPassword}
+                    showRequirements={false}
+                    showMatch={
+                      showPasswordMatch || confirmPassword.length >= 2
+                    }
+                  />
+                </View>
 
                 <TouchableOpacity
                   style={[
@@ -475,9 +562,16 @@ export default function ForgotPasswordScreen() {
                   disabled={isResetDisabled}
                 >
                   {isLoading ? (
-                    <ActivityIndicator color="#FFF" />
+                    <ActivityIndicator color={theme.onPrimary} />
                   ) : (
-                    <Text style={styles.primaryButtonText}>Actualizar contraseña</Text>
+                    <Text
+                      style={[
+                        styles.primaryButtonText,
+                        { color: theme.onPrimary },
+                      ]}
+                    >
+                      Actualizar contraseña
+                    </Text>
                   )}
                 </TouchableOpacity>
 
@@ -544,12 +638,13 @@ const styles = StyleSheet.create({
     paddingVertical: 30,
   },
   card: {
-    borderRadius: 24,
-    padding: 22,
-    borderWidth: 1,
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 4,
   },
   title: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: "800",
     marginBottom: 6,
   },
@@ -574,12 +669,39 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
   },
   input: {
-    borderRadius: 14,
-    borderWidth: 1.5,
+    borderRadius: 12,
+    borderWidth: 2,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
     marginBottom: 10,
+    fontWeight: "500",
+    ...Platform.select({
+      web: { outlineStyle: "none" as const, outlineWidth: 0 },
+    }),
+  },
+  passwordGroup: {
+    gap: 8,
+    marginBottom: 10,
+  },
+  passwordInputContainer: {
+    borderRadius: 12,
+    borderWidth: 2,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  passwordInput: {
+    flex: 1,
+    borderWidth: 0,
+    marginBottom: 0,
+    paddingRight: 8,
+  },
+  eyeButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 4,
   },
   otpWrapper: {
     marginBottom: 10,
@@ -616,14 +738,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   primaryButton: {
-    borderRadius: 14,
-    paddingVertical: 15,
+    borderRadius: 12,
+    paddingVertical: 16,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 6,
   },
   primaryButtonText: {
-    color: "#FFF",
     fontSize: 16,
     fontWeight: "700",
   },

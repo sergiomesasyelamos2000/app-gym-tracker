@@ -46,6 +46,7 @@ import {
 import CompleteAppleProfileModal, {
   needsAppleProfileCompletion,
 } from "../components/CompleteAppleProfileModal";
+import { AuthLegalFooter } from "../components/AuthLegalFooter";
 import { PasswordRequirementsHint } from "../components/PasswordRequirementsHint";
 import {
   isPasswordFormReady,
@@ -56,6 +57,7 @@ import type { UserResponseDto } from "@sergiomesasyelamos2000/shared";
 
 WebBrowser.maybeCompleteAuthSession();
 type AuthMode = "login" | "register";
+type LoadingAction = "idle" | "apple" | "google" | "email";
 
 const stripControlCharacters = (value: string) =>
   value.replace(/[\u0000-\u001F\u007F]/g, "");
@@ -79,7 +81,8 @@ interface GoogleAuthentication {
 
 export default function AuthScreen() {
   const [mode, setMode] = useState<AuthMode>("login");
-  const [isLoading, setIsLoading] = useState(false);
+  const [loadingAction, setLoadingAction] = useState<LoadingAction>("idle");
+  const isLoading = loadingAction !== "idle";
   const [googleSigninReady, setGoogleSigninReady] = useState(false);
   const [appleSigninReady, setAppleSigninReady] = useState(false);
   const [email, setEmail] = useState("");
@@ -237,7 +240,7 @@ export default function AuthScreen() {
   const handleGoogleAuthSuccess = async (
     authentication: GoogleAuthentication
   ) => {
-    setIsLoading(true);
+    setLoadingAction("google");
     try {
       if (!authentication?.idToken) {
         throw new Error("No se obtuvo idToken de Google.");
@@ -254,13 +257,13 @@ export default function AuthScreen() {
         error instanceof Error ? error.message : "Error al conectar con Google";
       Alert.alert("Error", errorMessage);
     } finally {
-      setIsLoading(false);
+      setLoadingAction("idle");
     }
   };
 
   const handleGooglePressAndroid = async () => {
     try {
-      setIsLoading(true);
+      setLoadingAction("google");
       if (!googleSigninReady) {
         throw new Error(
           "Google Sign-In no esta configurado. Revisa los Client IDs."
@@ -286,7 +289,7 @@ export default function AuthScreen() {
       if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
       Alert.alert("Error", error.message || "Error al conectar con Google");
     } finally {
-      setIsLoading(false);
+      setLoadingAction("idle");
     }
   };
 
@@ -324,7 +327,7 @@ export default function AuthScreen() {
     }
 
     try {
-      setIsLoading(true);
+      setLoadingAction("apple");
 
       const credential = await AppleAuthentication.signInAsync({
         requestedScopes: [
@@ -368,7 +371,7 @@ export default function AuthScreen() {
         error instanceof Error ? error.message : "Error al conectar con Apple";
       Alert.alert("Error", errorMessage);
     } finally {
-      setIsLoading(false);
+      setLoadingAction("idle");
     }
   };
 
@@ -439,7 +442,7 @@ export default function AuthScreen() {
       }
     }
 
-    setIsLoading(true);
+    setLoadingAction("email");
     try {
       const authResponse =
         mode === "login"
@@ -462,7 +465,7 @@ export default function AuthScreen() {
         getErrorMessage(error) || "Error en la autenticación"
       );
     } finally {
-      setIsLoading(false);
+      setLoadingAction("idle");
     }
   };
 
@@ -525,8 +528,10 @@ export default function AuthScreen() {
     mode === "register" &&
     (showPasswordMatch || confirmPassword.length >= 2);
 
-  const fieldBackground = isDark ? "rgba(255,255,255,0.06)" : "#F9FAFB";
-  const cardBackground = isDark ? "rgba(255,255,255,0.04)" : "#FFFFFF";
+  const idleBorder = theme.inputBorder;
+  const googleButtonBg = "#FFFFFF";
+  const googleButtonBorder = isDark ? "rgba(255,255,255,0.24)" : "#DADCE0";
+  const googleButtonText = "#1F1F1F";
 
   return (
     <View style={[styles.mainContainer, { backgroundColor: theme.background }]}>
@@ -571,11 +576,14 @@ export default function AuthScreen() {
                 style={[styles.header, isCompactHeight && styles.headerCompact]}
               >
                 <View style={styles.brandContainer}>
-                  <View
+                  <Image
+                    source={require("../../../../assets/icon.png")}
                     style={[
-                      styles.brandAccent,
-                      { backgroundColor: theme.primary },
+                      styles.brandMark,
+                      isCompactHeight && styles.brandMarkCompact,
                     ]}
+                    resizeMode="cover"
+                    accessibilityIgnoresInvertColors
                   />
                   <Text
                     style={[
@@ -617,7 +625,10 @@ export default function AuthScreen() {
                 style={[
                   styles.formContainer,
                   isCompactHeight && styles.formContainerCompact,
-                  { backgroundColor: cardBackground },
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                  },
                 ]}
               >
                 {showSocialLogin && (
@@ -626,7 +637,7 @@ export default function AuthScreen() {
                       <View
                         style={[
                           styles.appleButtonContainer,
-                          isLoading && styles.disabledButton,
+                          loadingAction === "apple" && styles.disabledButton,
                         ]}
                         pointerEvents={isLoading ? "none" : "auto"}
                       >
@@ -654,32 +665,38 @@ export default function AuthScreen() {
                         style={[
                           styles.googleButton,
                           {
-                            backgroundColor: fieldBackground,
-                            borderColor: isDark
-                              ? "rgba(255,255,255,0.1)"
-                              : "#E5E7EB",
+                            backgroundColor: googleButtonBg,
+                            borderColor: googleButtonBorder,
                           },
-                          isGoogleButtonDisabled && styles.disabledButton,
+                          (isGoogleButtonDisabled ||
+                            loadingAction === "google") &&
+                            styles.disabledButton,
                         ]}
                         onPress={handleGooglePress}
-                        disabled={isGoogleButtonDisabled}
+                        disabled={isGoogleButtonDisabled || isLoading}
                         activeOpacity={0.7}
                       >
-                        <View style={styles.googleIconContainer}>
-                          <Image
-                            source={require("../../../../assets/google-logo.png")}
-                            style={styles.googleIcon}
-                            resizeMode="contain"
-                          />
-                        </View>
-                        <Text
-                          style={[
-                            styles.googleButtonText,
-                            { color: isDark ? "#F9FAFB" : "#1F2937" },
-                          ]}
-                        >
-                          Continuar con Google
-                        </Text>
+                        {loadingAction === "google" ? (
+                          <ActivityIndicator color={googleButtonText} />
+                        ) : (
+                          <>
+                            <View style={styles.googleIconContainer}>
+                              <Image
+                                source={require("../../../../assets/google-logo.png")}
+                                style={styles.googleIcon}
+                                resizeMode="contain"
+                              />
+                            </View>
+                            <Text
+                              style={[
+                                styles.googleButtonText,
+                                { color: googleButtonText },
+                              ]}
+                            >
+                              Continuar con Google
+                            </Text>
+                          </>
+                        )}
                       </TouchableOpacity>
                     )}
 
@@ -717,11 +734,11 @@ export default function AuthScreen() {
                       style={[
                         styles.input,
                         {
-                          backgroundColor: fieldBackground,
+                          backgroundColor: theme.inputBackground,
                           color: theme.text,
                           borderColor: nameFocused
                             ? theme.primary
-                            : "transparent",
+                            : idleBorder,
                         },
                       ]}
                       placeholder="Tu nombre"
@@ -745,11 +762,11 @@ export default function AuthScreen() {
                     style={[
                       styles.input,
                       {
-                        backgroundColor: fieldBackground,
+                        backgroundColor: theme.inputBackground,
                         color: theme.text,
                         borderColor: emailFocused
                           ? theme.primary
-                          : "transparent",
+                          : idleBorder,
                       },
                     ]}
                     placeholder="email@ejemplo.com"
@@ -775,10 +792,10 @@ export default function AuthScreen() {
                     style={[
                       styles.passwordInputContainer,
                       {
-                        backgroundColor: fieldBackground,
+                        backgroundColor: theme.inputBackground,
                         borderColor: passwordFocused
                           ? theme.primary
-                          : "transparent",
+                          : idleBorder,
                       },
                     ]}
                   >
@@ -827,6 +844,7 @@ export default function AuthScreen() {
                       confirmPassword={confirmPassword}
                       showRequirements={showRegisterRequirements}
                       showMatch={false}
+                      compact={isCompactHeight}
                     />
                   )}
                   {mode === "login" && (
@@ -856,10 +874,10 @@ export default function AuthScreen() {
                       style={[
                         styles.passwordInputContainer,
                         {
-                          backgroundColor: fieldBackground,
+                          backgroundColor: theme.inputBackground,
                           borderColor: confirmPasswordFocused
                             ? theme.primary
-                            : "transparent",
+                            : idleBorder,
                         },
                       ]}
                     >
@@ -911,15 +929,18 @@ export default function AuthScreen() {
                     styles.primaryButton,
                     {
                       backgroundColor: theme.primary,
-                      opacity: isPrimaryDisabled ? 0.5 : 1,
+                      opacity:
+                        isPrimaryDisabled || loadingAction === "email"
+                          ? 0.5
+                          : 1,
                     },
                     isPrimaryDisabled && styles.disabledButton,
                   ]}
                   onPress={handleEmailAuth}
-                  disabled={isPrimaryDisabled}
+                  disabled={isPrimaryDisabled || isLoading}
                   activeOpacity={0.85}
                 >
-                  {isLoading ? (
+                  {loadingAction === "email" ? (
                     <ActivityIndicator color={theme.onPrimary} size="small" />
                   ) : (
                     <Text
@@ -932,6 +953,8 @@ export default function AuthScreen() {
                     </Text>
                   )}
                 </TouchableOpacity>
+
+                <AuthLegalFooter />
               </View>
 
               <View style={styles.footer}>
@@ -1017,8 +1040,17 @@ const styles = StyleSheet.create({
   },
   header: { gap: 16 },
   headerCompact: { gap: 10 },
-  brandContainer: { flexDirection: "row", alignItems: "center", gap: 12 },
-  brandAccent: { width: 4, height: 28, borderRadius: 2 },
+  brandContainer: { flexDirection: "row", alignItems: "center", gap: 10 },
+  brandMark: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+  },
+  brandMarkCompact: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+  },
   brandName: { fontSize: 28, fontWeight: "800", letterSpacing: -1 },
   brandNameCompact: { fontSize: 24 },
   headerTextContainer: { gap: 6 },
@@ -1029,6 +1061,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 20,
     gap: 16,
+    borderWidth: StyleSheet.hairlineWidth,
     ...Platform.select({
       ios: {
         shadowColor: "#000",
@@ -1125,9 +1158,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
+    minHeight: 52,
     paddingVertical: 14,
+    paddingHorizontal: 16,
     borderRadius: 12,
-    borderWidth: 1.5,
+    borderWidth: 1,
     ...Platform.select({
       ios: {
         shadowColor: "#000",
@@ -1140,13 +1175,13 @@ const styles = StyleSheet.create({
   },
   disabledButton: { opacity: 0.5 },
   googleIconContainer: {
-    width: 24,
-    height: 24,
+    width: 20,
+    height: 20,
     justifyContent: "center",
     alignItems: "center",
   },
-  googleIcon: { width: 20, height: 20 },
-  googleButtonText: { fontSize: 15, fontWeight: "600" },
+  googleIcon: { width: 18, height: 18 },
+  googleButtonText: { fontSize: 16, fontWeight: "600", letterSpacing: 0.1 },
   footer: {
     flexDirection: "row",
     justifyContent: "center",

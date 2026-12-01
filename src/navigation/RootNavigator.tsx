@@ -20,9 +20,11 @@ import { useTheme } from "../contexts/ThemeContext";
 import AppleProfileCompletionGate from "../features/login/components/AppleProfileCompletionGate";
 import AuthScreen from "../features/login/screens/AuthScreen";
 import ForgotPasswordScreen from "../features/login/screens/ForgotPasswordScreen";
+import OnboardingScreen from "../features/onboarding/screens/OnboardingScreen";
 import { prefetchProductCatalog } from "../features/nutrition/services/nutritionService";
 import { prefetchExerciseCatalog } from "../services/exerciseService";
 import { useAuthStore } from "../store/useAuthStore";
+import { useOnboardingStore } from "../store/useOnboardingStore";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
 
 const Stack = createNativeStackNavigator();
@@ -31,6 +33,10 @@ export const RootNavigator = () => {
   const { theme } = useTheme();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
+  const hasSeenOnboarding = useOnboardingStore(
+    (state) => state.hasSeenOnboarding
+  );
+  const onboardingHydrated = useOnboardingStore((state) => state.hasHydrated);
   const fetchSubscription = useSubscriptionStore(
     (state) => state.setSubscription
   );
@@ -45,8 +51,6 @@ export const RootNavigator = () => {
   useEffect(() => {
     // Small delay to ensure zustand persist has loaded state from AsyncStorage
     const timer = setTimeout(() => {
-      const currentUser = useAuthStore.getState().user;
-      const currentAuth = useAuthStore.getState().isAuthenticated;
       setIsInitializing(false);
     }, 100);
 
@@ -96,8 +100,8 @@ export const RootNavigator = () => {
     };
   }, [isAuthenticated, isInitializing]);
 
-  // Show loading screen while checking auth state
-  if (isInitializing) {
+  // Show loading screen while checking auth + onboarding persistence
+  if (isInitializing || !onboardingHydrated) {
     return (
       <View
         style={[
@@ -143,6 +147,12 @@ export const RootNavigator = () => {
           </>
         ) : (
           <>
+            {!hasSeenOnboarding ? (
+              <Stack.Screen
+                name="Onboarding"
+                component={OnboardingScreen}
+              />
+            ) : null}
             <Stack.Screen name="Auth" component={AuthScreen} />
             <Stack.Screen
               name="ForgotPassword"
