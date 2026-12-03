@@ -42,6 +42,24 @@ function hasContentTypeHeader(headers: HeadersInit | undefined): boolean {
   );
 }
 
+function headersToRecord(headers: HeadersInit | undefined): Record<string, string> {
+  if (!headers) return {};
+
+  if (headers instanceof Headers) {
+    const record: Record<string, string> = {};
+    headers.forEach((value, key) => {
+      record[key] = value;
+    });
+    return record;
+  }
+
+  if (Array.isArray(headers)) {
+    return Object.fromEntries(headers);
+  }
+
+  return { ...headers };
+}
+
 /**
  * Refresh the access token using the refresh token
  * Prevents multiple simultaneous refresh attempts using a shared promise
@@ -185,11 +203,12 @@ export async function apiFetch<T = unknown>(
     );
   }
 
+  // Pull headers out so `...options` cannot wipe Authorization / base headers.
+  const { headers: optionHeaders, ...restOptions } = options;
   const isFormDataBody =
-    typeof FormData !== "undefined" && options.body instanceof FormData;
-  const customHeaders = options.headers;
+    typeof FormData !== "undefined" && restOptions.body instanceof FormData;
   const shouldSetJsonContentType =
-    !isFormDataBody && !hasContentTypeHeader(customHeaders);
+    !isFormDataBody && !hasContentTypeHeader(optionHeaders);
   const baseHeaders: Record<string, string> = {
     "ngrok-skip-browser-warning": "true",
     ...authHeaders,
@@ -200,11 +219,11 @@ export async function apiFetch<T = unknown>(
   }
 
   const response = await fetch(`${BASE_URL}/${endpoint}`, {
+    ...restOptions,
     headers: {
       ...baseHeaders,
-      ...(customHeaders || {}),
+      ...headersToRecord(optionHeaders),
     },
-    ...options,
   });
 
   if (!response.ok) {
