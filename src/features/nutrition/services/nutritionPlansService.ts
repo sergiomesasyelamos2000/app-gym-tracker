@@ -9,6 +9,12 @@ import { getCurrentUserId } from "./nutritionService";
 
 const PLAN_GENERATION_TIMEOUT_MS = 240000;
 
+/** Strip client userId — API identity comes from JWT. */
+function omitUserId<T extends object>(payload: T): Omit<T, "userId"> {
+  const { userId: _ignored, ...rest } = payload as T & { userId?: string };
+  return rest;
+}
+
 export async function getNutritionPlans(
   userId?: string
 ): Promise<NutritionPlanListItem[]> {
@@ -42,7 +48,6 @@ export async function generateNutritionPlan(
     userId?: string;
   }
 ): Promise<NutritionPlan> {
-  const userId = request.userId || getCurrentUserId();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => {
     controller.abort();
@@ -51,7 +56,7 @@ export async function generateNutritionPlan(
   try {
     return await apiFetch<NutritionPlan>("nutrition/plans/generate", {
       method: "POST",
-      body: JSON.stringify({ ...request, userId }),
+      body: JSON.stringify(omitUserId({ ...request })),
       signal: controller.signal,
     });
   } finally {
@@ -63,35 +68,26 @@ export async function updateNutritionPlan(
   planId: string,
   updates: UpdateNutritionPlanRequest
 ): Promise<NutritionPlan> {
-  const userId = getCurrentUserId();
   return apiFetch<NutritionPlan>(`nutrition/plans/${planId}`, {
     method: "PUT",
-    body: JSON.stringify({ ...updates, userId }),
+    body: JSON.stringify(omitUserId({ ...updates })),
   });
 }
 
 export async function activateNutritionPlan(
   planId: string,
-  userId?: string
+  _userId?: string
 ): Promise<NutritionPlan> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<NutritionPlan>(
-    `nutrition/plans/${planId}/activate?userId=${encodeURIComponent(id)}`,
-    {
-      method: "PUT",
-    }
-  );
+  return apiFetch<NutritionPlan>(`nutrition/plans/${planId}/activate`, {
+    method: "PUT",
+  });
 }
 
 export async function deleteNutritionPlan(
   planId: string,
-  userId?: string
+  _userId?: string
 ): Promise<void> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<void>(
-    `nutrition/plans/${planId}?userId=${encodeURIComponent(id)}`,
-    {
-      method: "DELETE",
-    }
-  );
+  return apiFetch<void>(`nutrition/plans/${planId}`, {
+    method: "DELETE",
+  });
 }

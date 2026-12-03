@@ -214,6 +214,12 @@ export function getCurrentUserId(): string {
   return userId;
 }
 
+/** Strip client userId — API identity comes from JWT. */
+function omitUserId<T extends object>(payload: T): Omit<T, "userId"> {
+  const { userId: _ignored, ...rest } = payload as T & { userId?: string };
+  return rest;
+}
+
 export async function convertImageToBase64(
   uri: string,
 ): Promise<string | null> {
@@ -241,7 +247,7 @@ export async function convertImageToBase64(
 export async function postText(
   text: string,
   history?: ChatMessageDto[],
-  userId?: string,
+  _userId?: string,
 ): Promise<ChatResponseDto> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => {
@@ -254,7 +260,7 @@ export async function postText(
   try {
     return await apiFetch<ChatResponseDto>("nutrition", {
       method: "POST",
-      body: JSON.stringify({ text, history, userId }),
+      body: JSON.stringify({ text, history }),
       signal: controller.signal,
     });
   } finally {
@@ -292,16 +298,9 @@ export async function getAIUsage(userId: string): Promise<AIUsageResponseDto> {
 
 // Barcode scanning
 export async function scanBarcode(code: string): Promise<Product> {
-  let userId: string | undefined;
-  try {
-    userId = getCurrentUserId();
-  } catch {
-    userId = undefined;
-  }
-
   return apiFetch<Product>("nutrition/barcode", {
     method: "POST",
-    body: JSON.stringify(userId ? { code, userId } : { code }),
+    body: JSON.stringify({ code }),
   });
 }
 
@@ -607,12 +606,10 @@ export async function createUserProfile(
     userId?: string;
   },
 ): Promise<UserNutritionProfileResponseDto> {
-  const userId = profile.userId || getCurrentUserId();
-
   // Transformar el objeto para que coincida con CreateUserNutritionProfileDto
   // Asegurarse de que todos los valores numéricos estén redondeados para compatibilidad con la base de datos
+  // Identity comes from JWT on the API (do not send userId).
   const dto = {
-    userId,
     anthropometrics: {
       weight: Math.round(profile.anthropometrics.weight * 10) / 10, // Redondear a 1 decimal
       height: Math.round(profile.anthropometrics.height),
@@ -673,10 +670,9 @@ export async function updateMacroGoals(
 export async function addFoodEntry(
   entry: Omit<FoodEntry, "id" | "createdAt" | "userId"> & { userId?: string },
 ): Promise<FoodEntry> {
-  const userId = entry.userId || getCurrentUserId();
   return apiFetch<FoodEntry>("nutrition/diary", {
     method: "POST",
-    body: JSON.stringify({ ...entry, userId }),
+    body: JSON.stringify(omitUserId({ ...entry })),
   });
 }
 
@@ -718,16 +714,14 @@ export async function updateFoodEntry(
   entryId: string,
   updates: Partial<FoodEntry>,
 ): Promise<FoodEntry> {
-  const userId = getCurrentUserId();
   return apiFetch<FoodEntry>(`nutrition/diary/${entryId}`, {
     method: "PUT",
-    body: JSON.stringify({ ...updates, userId }),
+    body: JSON.stringify(omitUserId({ ...updates })),
   });
 }
 
 export async function deleteFoodEntry(entryId: string): Promise<void> {
-  const userId = getCurrentUserId();
-  return apiFetch<void>(`nutrition/diary/${entryId}?userId=${userId}`, {
+  return apiFetch<void>(`nutrition/diary/${entryId}`, {
     method: "DELETE",
   });
 }
@@ -767,10 +761,9 @@ export async function addToShoppingList(
     userId?: string;
   },
 ): Promise<ShoppingListItem> {
-  const userId = item.userId || getCurrentUserId();
   return apiFetch<ShoppingListItem>("nutrition/shopping-list", {
     method: "POST",
-    body: JSON.stringify({ ...item, userId }),
+    body: JSON.stringify(omitUserId({ ...item })),
   });
 }
 
@@ -787,10 +780,9 @@ export async function updateShoppingListItem(
   itemId: string,
   updates: Partial<ShoppingListItem>,
 ): Promise<ShoppingListItem> {
-  const userId = getCurrentUserId();
   return apiFetch<ShoppingListItem>(`nutrition/shopping-list/${itemId}`, {
     method: "PUT",
-    body: JSON.stringify({ ...updates, userId }),
+    body: JSON.stringify(omitUserId({ ...updates })),
   });
 }
 
@@ -807,8 +799,7 @@ export async function togglePurchased(
 }
 
 export async function deleteShoppingListItem(itemId: string): Promise<void> {
-  const userId = getCurrentUserId();
-  return apiFetch<void>(`nutrition/shopping-list/${itemId}?userId=${userId}`, {
+  return apiFetch<void>(`nutrition/shopping-list/${itemId}`, {
     method: "DELETE",
   });
 }
@@ -834,10 +825,9 @@ export async function addFavorite(
     userId?: string;
   },
 ): Promise<FavoriteProduct> {
-  const userId = favorite.userId || getCurrentUserId();
   return apiFetch<FavoriteProduct>("nutrition/favorites", {
     method: "POST",
-    body: JSON.stringify({ ...favorite, userId }),
+    body: JSON.stringify(omitUserId({ ...favorite })),
   });
 }
 
@@ -894,8 +884,6 @@ export async function createCustomProduct(
     userId?: string;
   },
 ): Promise<CustomProduct> {
-  const userId = product.userId || getCurrentUserId();
-
   // Convertir imagen a base64 si existe
   let imageBase64: string | undefined = undefined;
   if (product.image && product.image.startsWith("file://")) {
@@ -907,8 +895,7 @@ export async function createCustomProduct(
   return apiFetch<CustomProduct>("nutrition/custom-products", {
     method: "POST",
     body: JSON.stringify({
-      ...product,
-      userId,
+      ...omitUserId({ ...product }),
       image: imageBase64,
     }),
   });
@@ -940,8 +927,6 @@ export async function updateCustomProduct(
   productId: string,
   updates: Partial<CustomProduct>,
 ): Promise<CustomProduct> {
-  const userId = getCurrentUserId();
-
   // Convertir imagen a base64 si existe y es local
   let imageBase64 = updates.image;
   if (imageBase64 && imageBase64.startsWith("file://")) {
@@ -951,21 +936,16 @@ export async function updateCustomProduct(
   return apiFetch<CustomProduct>(`nutrition/custom-products/${productId}`, {
     method: "PUT",
     body: JSON.stringify({
-      ...updates,
-      userId,
+      ...omitUserId({ ...updates }),
       image: imageBase64,
     }),
   });
 }
 
 export async function deleteCustomProduct(productId: string): Promise<void> {
-  const userId = getCurrentUserId();
-  return apiFetch<void>(
-    `nutrition/custom-products/${productId}?userId=${userId}`,
-    {
-      method: "DELETE",
-    },
-  );
+  return apiFetch<void>(`nutrition/custom-products/${productId}`, {
+    method: "DELETE",
+  });
 }
 
 export async function searchCustomProducts(
@@ -1000,16 +980,13 @@ export async function createCustomMeal(
     imageKind?: "user" | "auto";
   },
 ): Promise<CustomMeal> {
-  const userId = meal.userId || getCurrentUserId();
-
   let imagePayload: string | null | undefined = meal.image;
   if (meal.image && meal.image.startsWith("file://")) {
     imagePayload = (await convertImageToBase64(meal.image)) || null;
   }
 
   const body: Record<string, unknown> = {
-    ...meal,
-    userId,
+    ...omitUserId({ ...meal }),
     imageKind: meal.imageKind ?? "auto",
   };
 
@@ -1053,16 +1030,13 @@ export async function updateCustomMeal(
     imageKind?: "user" | "auto";
   },
 ): Promise<CustomMeal> {
-  const userId = getCurrentUserId();
-
   let imagePayload: string | null | undefined = updates.image;
   if (imagePayload && imagePayload.startsWith("file://")) {
     imagePayload = (await convertImageToBase64(imagePayload)) || null;
   }
 
   const body: Record<string, unknown> = {
-    ...updates,
-    userId,
+    ...omitUserId({ ...updates }),
     imageKind: updates.imageKind ?? "auto",
   };
 
@@ -1081,20 +1055,15 @@ export async function updateCustomMeal(
 }
 
 export async function deleteCustomMeal(mealId: string): Promise<void> {
-  const userId = getCurrentUserId();
-  return apiFetch<void>(`nutrition/custom-meals/${mealId}?userId=${userId}`, {
+  return apiFetch<void>(`nutrition/custom-meals/${mealId}`, {
     method: "DELETE",
   });
 }
 
 export async function duplicateCustomMeal(mealId: string): Promise<CustomMeal> {
-  const userId = getCurrentUserId();
-  return apiFetch<CustomMeal>(
-    `nutrition/custom-meals/${mealId}/duplicate?userId=${userId}`,
-    {
-      method: "POST",
-    },
-  );
+  return apiFetch<CustomMeal>(`nutrition/custom-meals/${mealId}/duplicate`, {
+    method: "POST",
+  });
 }
 
 export async function searchCustomMeals(
