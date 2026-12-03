@@ -7,6 +7,7 @@ import { BlockingOverlay } from "../BlockingOverlay";
 import {
   MODAL_DIALOG_RADIUS,
   MODAL_SHEET_CLOSE_MS,
+  MODAL_SHEET_OPEN_MS,
   MODAL_SHEET_RADIUS,
 } from "../modalTokens";
 
@@ -212,6 +213,51 @@ describe("AppSheet", () => {
 
     expect(onDismissed).toHaveBeenCalledTimes(1);
     expect(queryByTestId("sheet")).toBeNull();
+    jest.useRealTimers();
+  });
+
+  it("does not call onDismissed if re-opened before close animation ends", () => {
+    jest.useFakeTimers();
+    const onDismissed = jest.fn();
+    const { UNSAFE_getByType, rerender } = render(
+      <AppSheet
+        visible
+        onDismiss={jest.fn()}
+        onDismissed={onDismissed}
+        testID="sheet"
+      >
+        <Text>Options</Text>
+      </AppSheet>
+    );
+
+    rerender(
+      <AppSheet
+        visible={false}
+        onDismiss={jest.fn()}
+        onDismissed={onDismissed}
+        testID="sheet"
+      >
+        <Text>Options</Text>
+      </AppSheet>
+    );
+
+    rerender(
+      <AppSheet
+        visible
+        onDismiss={jest.fn()}
+        onDismissed={onDismissed}
+        testID="sheet"
+      >
+        <Text>Options</Text>
+      </AppSheet>
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(MODAL_SHEET_CLOSE_MS + MODAL_SHEET_OPEN_MS + 50);
+    });
+
+    expect(onDismissed).not.toHaveBeenCalled();
+    expect(UNSAFE_getByType(Modal).props.visible).toBe(true);
     jest.useRealTimers();
   });
 

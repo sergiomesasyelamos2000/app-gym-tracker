@@ -1114,7 +1114,7 @@ export default function ProfileScreen() {
                 </View>
                 <View style={styles.settingContent}>
                   <Text style={[styles.settingTitle, { color: theme.text }]}>
-                    Exportar Datos
+                    Exportar historial
                   </Text>
                   <Text
                     style={[
@@ -1122,7 +1122,7 @@ export default function ProfileScreen() {
                       { color: theme.textSecondary },
                     ]}
                   >
-                    Descarga tus datos de nutrición y entrenamiento
+                    Descarga sesiones de entrenamiento y nutrición
                   </Text>
                 </View>
                 <ChevronRight color={theme.textTertiary} size={20} />

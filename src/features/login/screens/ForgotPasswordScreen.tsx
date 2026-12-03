@@ -29,9 +29,13 @@ import {
   isPasswordFormReady,
   isStrongPassword,
 } from "../utils/passwordValidation";
-import { forgotPassword, resetPassword } from "../services/authService";
+import {
+  forgotPassword,
+  resetPassword,
+  verifyPasswordReset,
+} from "../services/authService";
 
-type ForgotStep = "request" | "verify";
+type ForgotStep = "request" | "verify" | "reset";
 
 type RouteParams = {
   email?: string;
@@ -75,7 +79,7 @@ export default function ForgotPasswordScreen() {
     const timer = setTimeout(() => {
       if (step === "request") {
         emailInputRef.current?.focus();
-      } else {
+      } else if (step === "verify") {
         codeInputRef.current?.focus();
         setActiveOtpIndex(Math.min(code.length, 5));
       }
@@ -149,13 +153,21 @@ export default function ForgotPasswordScreen() {
     [code],
   );
 
-  const stepTitle = useMemo(
-    () =>
-      step === "request"
-        ? "Recuperar contraseña"
-        : "Introduce el código",
-    [step],
-  );
+  const stepTitle = useMemo(() => {
+    if (step === "request") return "Recuperar contraseña";
+    if (step === "verify") return "Introduce el código";
+    return "Nueva contraseña";
+  }, [step]);
+
+  const stepSubtitle = useMemo(() => {
+    if (step === "request") {
+      return "Te enviaremos un código por email para restablecer tu contraseña.";
+    }
+    if (step === "verify") {
+      return `Introduce el código enviado a ${email.trim().toLowerCase()}`;
+    }
+    return "Código verificado. Elige una contraseña nueva.";
+  }, [step, email]);
 
   const handleRequestCode = async () => {
     const normalizedEmail = email.trim().toLowerCase();
@@ -181,6 +193,47 @@ export default function ForgotPasswordScreen() {
     }
   };
 
+  const handleVerifyCode = async (overrideCode?: string) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    const otp = (overrideCode ?? code).trim();
+
+    if (!isValidEmail(normalizedEmail)) {
+      Alert.alert("Email inválido", "Introduce un correo electrónico válido.");
+      return;
+    }
+
+    if (!/^\d{6}$/.test(otp)) {
+      triggerOtpShake();
+      Alert.alert("Código inválido", "Introduce un código de 6 dígitos.");
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await verifyPasswordReset({
+        email: normalizedEmail,
+        code: otp,
+      });
+      setCode(otp);
+      setStep("reset");
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowPasswordRequirements(false);
+      setShowPasswordMatch(false);
+    } catch (error: CaughtError) {
+      triggerOtpShake();
+      const message = getErrorMessage(error);
+      Alert.alert(
+        "Código inválido",
+        message === "No se pudo completar la operación. Inténtalo de nuevo."
+          ? "No pudimos verificar el código. Revisa la conexión e inténtalo de nuevo."
+          : message,
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleResetPassword = async () => {
     const normalizedEmail = email.trim().toLowerCase();
 
@@ -190,8 +243,9 @@ export default function ForgotPasswordScreen() {
     }
 
     if (!/^\d{6}$/.test(code.trim())) {
+      setStep("verify");
       triggerOtpShake();
-      Alert.alert("Código inválido", "Introduce un código de 6 dígitos.");
+      Alert.alert("Código inválido", "Vuelve a introducir el código de 6 dígitos.");
       return;
     }
 
@@ -221,6 +275,7 @@ export default function ForgotPasswordScreen() {
       ]);
     } catch (error: CaughtError) {
       triggerOtpShake();
+      setStep("verify");
       Alert.alert("Error", getErrorMessage(error));
     } finally {
       setIsLoading(false);
@@ -229,6 +284,9 @@ export default function ForgotPasswordScreen() {
 
   const handleResendCode = async () => {
     if (!canResend) return;
+    setStep("verify");
+    setNewPassword("");
+    setConfirmPassword("");
     await handleRequestCode();
   };
 
@@ -241,6 +299,9 @@ export default function ForgotPasswordScreen() {
     const sanitized = value.replace(/[^0-9]/g, "").slice(0, 6);
     setCode(sanitized);
     setActiveOtpIndex(Math.min(sanitized.length, 5));
+    if (sanitized.length === 6 && !isLoading) {
+      void handleVerifyCode(sanitized);
+    }
   };
 
   const triggerOtpShake = () => {
@@ -304,9 +365,7 @@ export default function ForgotPasswordScreen() {
           >
             <Text style={[styles.title, { color: theme.text }]}>{stepTitle}</Text>
             <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-              {step === "request"
-                ? "Te enviaremos un código por email para restablecer tu contraseña."
-                : `Código enviado a ${email.trim().toLowerCase()}`}
+              {stepSubtitle}
             </Text>
 
             <View style={styles.steps}>
@@ -319,13 +378,41 @@ export default function ForgotPasswordScreen() {
               <View
                 style={[
                   styles.stepLine,
-                  { backgroundColor: theme.border },
+                  {
+                    backgroundColor:
+                      step === "verify" || step === "reset"
+                        ? theme.primary
+                        : theme.border,
+                  },
                 ]}
               />
               <View
                 style={[
                   styles.stepDot,
-                  { backgroundColor: step === "verify" ? theme.primary : `${theme.primary}44` },
+                  {
+                    backgroundColor:
+                      step === "verify" || step === "reset"
+                        ? theme.primary
+                        : `${theme.primary}44`,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.stepLine,
+                  {
+                    backgroundColor:
+                      step === "reset" ? theme.primary : theme.border,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.stepDot,
+                  {
+                    backgroundColor:
+                      step === "reset" ? theme.primary : `${theme.primary}44`,
+                  },
                 ]}
               />
             </View>
@@ -370,7 +457,9 @@ export default function ForgotPasswordScreen() {
                   </Text>
                 )}
               </TouchableOpacity>
-            ) : (
+            ) : null}
+
+            {step === "verify" ? (
               <>
                 <Animated.View
                   style={[
@@ -424,7 +513,11 @@ export default function ForgotPasswordScreen() {
                             <Text
                               style={[
                                 styles.otpText,
-                                { color: otpErrorActive ? theme.error : theme.text },
+                                {
+                                  color: otpErrorActive
+                                    ? theme.error
+                                    : theme.text,
+                                },
                               ]}
                             >
                               {digit.value || ""}
@@ -436,6 +529,67 @@ export default function ForgotPasswordScreen() {
                   </View>
                 </Animated.View>
 
+                <TouchableOpacity
+                  style={[
+                    styles.primaryButton,
+                    {
+                      backgroundColor: theme.primary,
+                      opacity: code.length === 6 && !isLoading ? 1 : 0.5,
+                    },
+                  ]}
+                  onPress={() => void handleVerifyCode()}
+                  disabled={isLoading || code.length !== 6}
+                >
+                  {isLoading ? (
+                    <ActivityIndicator color={theme.onPrimary} />
+                  ) : (
+                    <Text
+                      style={[
+                        styles.primaryButtonText,
+                        { color: theme.onPrimary },
+                      ]}
+                    >
+                      Verificar código
+                    </Text>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.linkButton}
+                  onPress={handleResendCode}
+                  disabled={!canResend}
+                >
+                  <Text
+                    style={[
+                      styles.linkText,
+                      { color: canResend ? theme.primary : theme.textTertiary },
+                    ]}
+                  >
+                    {canResend
+                      ? "Reenviar código"
+                      : `Reenviar código en ${resendSecondsLeft}s`}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.linkButton}
+                  onPress={() => {
+                    setStep("request");
+                    setCode("");
+                  }}
+                  disabled={isLoading}
+                >
+                  <Text
+                    style={[styles.linkText, { color: theme.textSecondary }]}
+                  >
+                    Cambiar email
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+
+            {step === "reset" ? (
+              <>
                 <View style={styles.passwordGroup}>
                   <View
                     style={[
@@ -577,26 +731,8 @@ export default function ForgotPasswordScreen() {
 
                 <TouchableOpacity
                   style={styles.linkButton}
-                  onPress={handleResendCode}
-                  disabled={!canResend}
-                >
-                  <Text
-                    style={[
-                      styles.linkText,
-                      { color: canResend ? theme.primary : theme.textTertiary },
-                    ]}
-                  >
-                    {canResend
-                      ? "Reenviar código"
-                      : `Reenviar código en ${resendSecondsLeft}s`}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.linkButton}
                   onPress={() => {
-                    setStep("request");
-                    setCode("");
+                    setStep("verify");
                     setNewPassword("");
                     setConfirmPassword("");
                     setShowPasswordRequirements(false);
@@ -604,12 +740,14 @@ export default function ForgotPasswordScreen() {
                   }}
                   disabled={isLoading}
                 >
-                  <Text style={[styles.linkText, { color: theme.textSecondary }]}>
-                    Cambiar email
+                  <Text
+                    style={[styles.linkText, { color: theme.textSecondary }]}
+                  >
+                    Cambiar código
                   </Text>
                 </TouchableOpacity>
               </>
-            )}
+            ) : null}
 
             <TouchableOpacity
               style={styles.secondaryButton}

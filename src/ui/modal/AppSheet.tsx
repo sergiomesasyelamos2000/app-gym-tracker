@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Dimensions,
@@ -26,7 +26,14 @@ import {
 } from "./modalTokens";
 import type { AppSheetProps, ModalDismissReason } from "./types";
 
-const { height: windowHeight } = Dimensions.get("window");
+/**
+ * Slide fully off-screen. A fixed 320px distance is shorter than many sheets
+ * (e.g. routine actions with 4–5 rows), so the sheet would peek and look like
+ * its height was growing during the open animation.
+ */
+function getSlideDistance(height: number) {
+  return Math.max(height, MODAL_SHEET_SLIDE_DISTANCE);
+}
 
 export function AppSheet({
   visible,
@@ -47,21 +54,32 @@ export function AppSheet({
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const chrome = useMemo(() => getSheetChrome(theme), [theme]);
+  const windowHeight = Dimensions.get("window").height;
+  const slideDistance = getSlideDistance(windowHeight);
 
   /** Keep RN Modal mounted until close animation finishes (avoids flash). */
-  const [presented, setPresented] = useState(visible);
+  const [presented, setPresented] = useState(false);
+  /** Freeze bottom inset for the whole present cycle so height cannot jump. */
+  const [bottomPad, setBottomPad] = useState(
+    Math.max(insets.bottom, MODAL_SHEET_MIN_BOTTOM_PADDING),
+  );
 
   const overlayOpacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(
-    new Animated.Value(MODAL_SHEET_SLIDE_DISTANCE)
-  ).current;
+  const translateY = useRef(new Animated.Value(slideDistance)).current;
   const dragY = useRef(new Animated.Value(0)).current;
   const closingRef = useRef(false);
+  const visibleRef = useRef(visible);
+  const openStartedRef = useRef(false);
   const onDismissRef = useRef(onDismiss);
   const onDismissedRef = useRef(onDismissed);
   const dismissOnBackdropRef = useRef(dismissOnBackdrop);
   const swipeToDismissRef = useRef(swipeToDismiss);
+  const slideDistanceRef = useRef(slideDistance);
+  const openAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
+  const closeAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
 
+  visibleRef.current = visible;
+  slideDistanceRef.current = slideDistance;
   onDismissRef.current = onDismiss;
   onDismissedRef.current = onDismissed;
   dismissOnBackdropRef.current = dismissOnBackdrop;
@@ -73,63 +91,104 @@ export function AppSheet({
     onDismissRef.current(reason);
   };
 
-  useEffect(() => {
-    if (visible) {
-      setPresented(true);
+  const parkOffscreen = () => {
+    const distance = slideDistanceRef.current;
+    overlayOpacity.setValue(0);
+    translateY.setValue(distance);
+    dragY.setValue(0);
+  };
+
+  const startOpenAnimation = () => {
+    if (!visibleRef.current || openStartedRef.current || closingRef.current) {
+      return;
     }
-  }, [visible]);
+    openStartedRef.current = true;
+    parkOffscreen();
+    const animation = Animated.parallel([
+      Animated.timing(overlayOpacity, {
+        toValue: 1,
+        duration: MODAL_SHEET_OPEN_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: MODAL_SHEET_OPEN_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+    openAnimationRef.current = animation;
+    animation.start(({ finished }) => {
+      if (openAnimationRef.current === animation) {
+        openAnimationRef.current = null;
+      }
+      if (!finished) {
+        openStartedRef.current = false;
+      }
+    });
+  };
 
-  useEffect(() => {
-    if (!presented) return;
-
-    let animation: Animated.CompositeAnimation | undefined;
-
+  // Mount / unmount the native Modal; never start open until onShow (avoids end bounce).
+  useLayoutEffect(() => {
     if (visible) {
+      if (!presented) {
+        closingRef.current = false;
+        openStartedRef.current = false;
+        setBottomPad(Math.max(insets.bottom, MODAL_SHEET_MIN_BOTTOM_PADDING));
+        parkOffscreen();
+        setPresented(true);
+      }
+      return;
+    }
+
+    if (!presented) {
+      return;
+    }
+
+    // Closing
+    openAnimationRef.current?.stop();
+    openAnimationRef.current = null;
+    openStartedRef.current = false;
+
+    const distance = slideDistanceRef.current;
+    const animation = Animated.parallel([
+      Animated.timing(overlayOpacity, {
+        toValue: 0,
+        duration: MODAL_SHEET_CLOSE_MS,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: distance,
+        duration: MODAL_SHEET_CLOSE_MS,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+    closeAnimationRef.current = animation;
+    animation.start(({ finished }) => {
+      if (closeAnimationRef.current === animation) {
+        closeAnimationRef.current = null;
+      }
+      if (!finished) return;
+      if (visibleRef.current) {
+        // Re-opened during close — Modal still mounted, so onShow won't re-fire.
+        closingRef.current = false;
+        openStartedRef.current = false;
+        startOpenAnimation();
+        return;
+      }
+      setPresented(false);
       closingRef.current = false;
-      overlayOpacity.setValue(0);
-      translateY.setValue(MODAL_SHEET_SLIDE_DISTANCE);
-      dragY.setValue(0);
-      animation = Animated.parallel([
-        Animated.timing(overlayOpacity, {
-          toValue: 1,
-          duration: MODAL_SHEET_OPEN_MS,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateY, {
-          toValue: 0,
-          duration: MODAL_SHEET_OPEN_MS,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]);
-      animation.start();
-    } else {
-      animation = Animated.parallel([
-        Animated.timing(overlayOpacity, {
-          toValue: 0,
-          duration: MODAL_SHEET_CLOSE_MS,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateY, {
-          toValue: MODAL_SHEET_SLIDE_DISTANCE,
-          duration: MODAL_SHEET_CLOSE_MS,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]);
-      animation.start(({ finished }) => {
-        if (!finished) return;
-        setPresented(false);
-        onDismissedRef.current?.();
-      });
-    }
+      onDismissedRef.current?.();
+    });
 
     return () => {
-      animation?.stop();
+      animation.stop();
     };
-  }, [visible, presented, overlayOpacity, translateY, dragY]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, presented]);
 
   const panResponder = useMemo(
     () =>
@@ -151,6 +210,7 @@ export function AppSheet({
             toValue: 0,
             useNativeDriver: true,
             bounciness: 0,
+            speed: 20,
           }).start();
         },
       }),
@@ -159,7 +219,6 @@ export function AppSheet({
 
   const maxHeight =
     (windowHeight - insets.top) * Math.min(Math.max(maxHeightRatio, 0.4), 0.95);
-  const bottomPad = Math.max(insets.bottom, MODAL_SHEET_MIN_BOTTOM_PADDING);
 
   const body = scrollable ? (
     <ScrollView
@@ -243,6 +302,7 @@ export function AppSheet({
       transparent
       animationType="none"
       statusBarTranslucent
+      onShow={startOpenAnimation}
       onRequestClose={() => {
         if (dismissOnBack) dismiss("back");
       }}

@@ -240,7 +240,7 @@ export function canExportData(navigation?: BaseNavigation): boolean {
   if (!canExport && navigation) {
     Alert.alert(
       "Función Premium",
-      "La exportación de datos es una función premium. Actualiza para exportar tus datos de entrenamiento y nutrición.",
+      "Compartir rutinas y exportar el historial son funciones premium. Actualiza para desbloquearlas.",
       [
         {
           text: "Actualizar a Premium",

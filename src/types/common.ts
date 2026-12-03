@@ -77,20 +77,41 @@ export interface SessionData {
  */
 export type CaughtError = Error | { message: string } | string | unknown;
 
+function isTechnicalErrorMessage(message: string): boolean {
+  const trimmed = message.trim();
+  if (!trimmed) return true;
+
+  // Network / fetch / Nest-Express raw failures should never reach end users.
+  return (
+    /^cannot\s+(get|post|put|patch|delete)\s+\//i.test(trimmed) ||
+    /\/api\//i.test(trimmed) ||
+    /\bECONNREFUSED\b/i.test(trimmed) ||
+    /\bNetwork request failed\b/i.test(trimmed) ||
+    /\bFailed to fetch\b/i.test(trimmed) ||
+    /\bJSON Parse error\b/i.test(trimmed) ||
+    /\bUnexpected token\b/i.test(trimmed)
+  );
+}
+
 /**
  * Helper para extraer mensaje de error de forma segura
  */
 export function getErrorMessage(error: CaughtError): string {
+  let message = "Ha ocurrido un error. Inténtalo de nuevo.";
+
   if (error instanceof Error) {
-    return error.message;
+    message = error.message;
+  } else if (typeof error === "string") {
+    message = error;
+  } else if (error && typeof error === "object" && "message" in error) {
+    message = String(error.message);
   }
-  if (typeof error === 'string') {
-    return error;
+
+  if (isTechnicalErrorMessage(message)) {
+    return "No se pudo completar la operación. Inténtalo de nuevo.";
   }
-  if (error && typeof error === 'object' && 'message' in error) {
-    return String(error.message);
-  }
-  return 'Un error desconocido ocurrió';
+
+  return message;
 }
 
 /**

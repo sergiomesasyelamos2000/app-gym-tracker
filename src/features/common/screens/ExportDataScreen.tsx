@@ -43,7 +43,7 @@ export default function ExportDataScreen() {
     if (!features?.exportDataEnabled) {
       Alert.alert(
         "Función Premium",
-        "La exportación de datos es una función premium. Actualiza a Premium para exportar tus datos de entrenamiento y nutrición.",
+        "Exportar el historial es una función premium. Actualiza a Premium para exportar sesiones y nutrición.",
         [
           {
             text: "Actualizar a Premium",
@@ -121,7 +121,7 @@ export default function ExportDataScreen() {
     >
       {/* Header */}
       <ScreenHeader
-        title="Exportar Datos"
+        title="Exportar historial"
         onBack={() => navigation.goBack()}
       />
 
@@ -193,7 +193,7 @@ export default function ExportDataScreen() {
                 {type === "all"
                   ? "Todo"
                   : type === "workouts"
-                    ? "Entrenamientos"
+                    ? "Sesiones"
                     : "Nutrición"}
               </Text>
             </TouchableOpacity>
@@ -257,8 +257,8 @@ export default function ExportDataScreen() {
         </TouchableOpacity>
 
         <Text style={[styles.infoText, { color: theme.textSecondary }]}>
-          El archivo se guardará en tu dispositivo y podrás compartirlo o
-          guardarlo en la nube.
+          Exporta el historial de sesiones y nutrición. Para compartir una
+          rutina concreta, usa Compartir en Acciones de rutina.
         </Text>
       </ScrollView>
 

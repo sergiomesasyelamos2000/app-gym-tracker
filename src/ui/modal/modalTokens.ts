@@ -14,6 +14,7 @@ export const MODAL_HANDLE_RADIUS = 2;
 export const MODAL_HANDLE_MARGIN_BOTTOM = 16;
 export const MODAL_DIALOG_TITLE_SIZE = 20;
 export const MODAL_SHEET_TITLE_SIZE = 18;
+/** Minimum slide distance; AppSheet uses max(windowHeight, this) so tall sheets start fully off-screen. */
 export const MODAL_SHEET_SLIDE_DISTANCE = 320;
 export const MODAL_SHEET_OPEN_MS = 280;
 export const MODAL_SHEET_CLOSE_MS = 220;

@@ -8,7 +8,6 @@ import {
 } from "../features/routine/services/routineService";
 import type {
   DailyNutritionSummary,
-  RoutineResponseDto,
   RoutineSessionEntity,
 } from "@sergiomesasyelamos2000/shared";
 
@@ -24,7 +23,6 @@ export interface ExportOptions {
 
 export interface ExportData {
   workouts?: {
-    routines: RoutineResponseDto[];
     sessions: (RoutineSessionEntity & { routineTitle: string })[];
   };
   nutrition?: DailyNutritionSummary[];
@@ -61,7 +59,7 @@ export const exportService = {
 
       // Crear un mapa de routineId -> title para búsqueda rápida
       const routineMap = new Map<string, string>();
-      routines.forEach((routine: RoutineResponseDto) => {
+      routines.forEach((routine) => {
         routineMap.set(routine.id, routine.title);
       });
 
@@ -76,8 +74,9 @@ export const exportService = {
           routineTitle: routineMap.get(session.routineId ?? "") || "Unknown", // ✅ Buscar el título usando routineId
         }));
 
+      // Routine definitions are shared per-card from WorkoutScreen.
+      // This export keeps workout history (sessions) only.
       data.workouts = {
-        routines,
         sessions: filteredSessions,
       };
     }

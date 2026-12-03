@@ -79,10 +79,15 @@ import { useWorkoutInProgressStore } from "../../../store/useWorkoutInProgressSt
 import { CaughtError, getErrorMessage } from "../../../types";
 import {
   canCreateRoutine,
+  canExportData,
   isAtRoutineLimitFromState,
   openPremiumPlans,
   routineLimitMessage,
 } from "../../../utils/subscriptionHelpers";
+import {
+  shareRoutine,
+  type RoutineShareFormat,
+} from "../../../services/shareRoutineService";
 import {
   fetchRoutineFolders,
   findAllRoutines,
@@ -218,11 +223,15 @@ export default function WorkoutScreen() {
   const [hasLocalSnapshot, setHasLocalSnapshot] = useState(true);
   const [selectedRoutine, setSelectedRoutine] =
     useState<RoutineResponseDto | null>(null);
+  /** Frozen while the sheet is presented so option rows/height never change mid-animation. */
+  const [routineSheetShowUngroup, setRoutineSheetShowUngroup] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState<RoutineFolder | null>(
     null
   );
   const [isActionModalVisible, setActionModalVisible] = useState(false);
+  const actionModalVisibleRef = useRef(false);
   const [isFolderModalVisible, setFolderModalVisible] = useState(false);
+  const folderModalVisibleRef = useRef(false);
   const [isRenameModalVisible, setRenameModalVisible] = useState(false);
   const [renameDraft, setRenameDraft] = useState("Grupo");
   const [renameFolderId, setRenameFolderId] = useState<string | null>(null);
@@ -906,28 +915,49 @@ export default function WorkoutScreen() {
   );
 
   const openRoutineOptions = (routine: RoutineResponseDto) => {
+    // Never stack with the folder sheet (two Modals = wrong options / height jump).
+    if (folderModalVisibleRef.current || isFolderModalVisible) {
+      folderModalVisibleRef.current = false;
+      setFolderModalVisible(false);
+      setSelectedFolder(null);
+    }
     setSelectedRoutine(routine);
+    setRoutineSheetShowUngroup(Boolean(getFolderIdForRoutine(routine.id)));
+    actionModalVisibleRef.current = true;
     setActionModalVisible(true);
   };
 
   const closeRoutineOptions = () => {
+    actionModalVisibleRef.current = false;
     setActionModalVisible(false);
   };
 
   const handleRoutineSheetDismissed = () => {
+    // Ignore stale close callbacks if the sheet was re-opened.
+    if (actionModalVisibleRef.current) return;
     setSelectedRoutine(null);
+    setRoutineSheetShowUngroup(false);
   };
 
   const openFolderOptions = (folder: RoutineFolder) => {
+    if (actionModalVisibleRef.current || isActionModalVisible) {
+      actionModalVisibleRef.current = false;
+      setActionModalVisible(false);
+      setSelectedRoutine(null);
+      setRoutineSheetShowUngroup(false);
+    }
     setSelectedFolder(folder);
+    folderModalVisibleRef.current = true;
     setFolderModalVisible(true);
   };
 
   const closeFolderOptions = () => {
+    folderModalVisibleRef.current = false;
     setFolderModalVisible(false);
   };
 
   const handleFolderSheetDismissed = () => {
+    if (folderModalVisibleRef.current) return;
     const pending = pendingRenameAfterFolderSheetRef.current;
     pendingRenameAfterFolderSheetRef.current = null;
     setSelectedFolder(null);
@@ -965,8 +995,24 @@ export default function WorkoutScreen() {
     [fetchRoutines, removeRoutineFromFolder]
   );
 
+  const performShareRoutine = useCallback(
+    async (routineId: string, format: RoutineShareFormat) => {
+      try {
+        setProcessingMessage("Preparando rutina...");
+        const fullRoutine = await getRoutineById(routineId);
+        await shareRoutine(fullRoutine, format);
+      } catch (error) {
+        console.error("Error sharing routine:", error);
+        Alert.alert("Error", "No se pudo compartir la rutina");
+      } finally {
+        setProcessingMessage(null);
+      }
+    },
+    []
+  );
+
   const handleRoutineAction = (
-    action: "duplicate" | "delete" | "edit" | "ungroup"
+    action: "duplicate" | "delete" | "edit" | "ungroup" | "share"
   ) => {
     if (!selectedRoutine || processingMessage) return;
     const routine = selectedRoutine;
@@ -974,6 +1020,33 @@ export default function WorkoutScreen() {
     if (action === "edit") {
       closeRoutineOptions();
       navigation.navigate("RoutineEdit", { id: routine.id });
+      return;
+    }
+
+    if (action === "share") {
+      closeRoutineOptions();
+      setTimeout(() => {
+        if (!canExportData(navigation)) return;
+        Alert.alert(
+          "Compartir rutina",
+          "Elige el formato para el sheet de compartir",
+          [
+            { text: "Cancelar", style: "cancel" },
+            {
+              text: "Texto",
+              onPress: () => {
+                void performShareRoutine(routine.id, "text");
+              },
+            },
+            {
+              text: "JSON",
+              onPress: () => {
+                void performShareRoutine(routine.id, "json");
+              },
+            },
+          ]
+        );
+      }, 300);
       return;
     }
 
@@ -1023,10 +1096,6 @@ export default function WorkoutScreen() {
       });
     }
   };
-
-  const selectedRoutineFolderId = selectedRoutine
-    ? getFolderIdForRoutine(selectedRoutine.id)
-    : null;
 
   const renderRoutineCard = (
     routine: RoutineResponseDto,
@@ -1690,7 +1759,27 @@ export default function WorkoutScreen() {
             </Text>
           </View>
         </TouchableOpacity>
-        {selectedRoutineFolderId ? (
+        <TouchableOpacity
+          style={[
+            styles.modalOption,
+            { borderBottomColor: theme.backgroundSecondary },
+          ]}
+          onPress={() => handleRoutineAction("share")}
+          disabled={Boolean(processingMessage)}
+          testID="routine-action-share"
+        >
+          <View style={styles.modalOptionLeft}>
+            <MaterialIcons
+              name={Platform.OS === "ios" ? "ios-share" : "share"}
+              size={24}
+              color={theme.primary}
+            />
+            <Text style={[styles.modalOptionText, { color: theme.text }]}>
+              Compartir rutina
+            </Text>
+          </View>
+        </TouchableOpacity>
+        {routineSheetShowUngroup ? (
           <TouchableOpacity
             style={[
               styles.modalOption,

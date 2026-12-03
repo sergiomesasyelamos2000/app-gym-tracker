@@ -135,6 +135,20 @@ export async function forgotPassword(
 }
 
 /**
+ * Verify password-reset OTP before allowing a new password.
+ * (Contract also in shared 1.5.4+.)
+ */
+export async function verifyPasswordReset(payload: {
+  email: string;
+  code: string;
+}): Promise<{ message: string }> {
+  return await apiFetch<{ message: string }>("auth/verify-password-reset", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
  * Reset password with token
  */
 export async function resetPassword(
