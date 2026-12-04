@@ -54,6 +54,7 @@ export default function VerifyEmailScreen() {
   const [otpErrorActive, setOtpErrorActive] = useState(false);
 
   const setAuth = useAuthStore((state) => state.setAuth);
+  const clearAuth = useAuthStore((state) => state.clearAuth);
   const updateUser = useAuthStore((state) => state.updateUser);
   const setWelcomeMessage = useAuthStore((state) => state.setWelcomeMessage);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -63,6 +64,8 @@ export default function VerifyEmailScreen() {
   const activePulse = useRef(new Animated.Value(1)).current;
   const otpErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didAutoResend = useRef(false);
+  const verifyInFlight = useRef(false);
+  const purpose = params.purpose ?? "register";
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -155,6 +158,31 @@ export default function VerifyEmailScreen() {
     ]).start();
   };
 
+  const handleBack = () => {
+    // email_change lives on the authenticated stack
+    if (purpose === "email_change") {
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+        return;
+      }
+      if (isAuthenticated) {
+        (navigation as any).navigate("MainApp");
+      }
+      return;
+    }
+
+    // register / login: never enter the app via back.
+    // If a session was created but UI stuck here, drop it so Auth tree remounts.
+    if (isAuthenticated) {
+      void clearAuth();
+      return;
+    }
+
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    }
+  };
+
   const handleVerify = async (overrideCode?: string) => {
     const otp = (overrideCode ?? code).trim();
     if (!email) {
@@ -166,28 +194,39 @@ export default function VerifyEmailScreen() {
       Alert.alert("Código inválido", "Introduce un código de 6 dígitos.");
       return;
     }
+    if (verifyInFlight.current || isLoading) {
+      return;
+    }
 
+    verifyInFlight.current = true;
     setIsLoading(true);
     try {
       const authResponse = await verifyEmail({ email, code: otp });
-      if (isAuthenticated && params.purpose === "email_change") {
+      if (!authResponse?.user || !authResponse?.tokens?.accessToken) {
+        throw new Error("Respuesta de verificación incompleta");
+      }
+
+      if (purpose === "email_change" && isAuthenticated) {
         updateUser(authResponse.user);
         setAuth(authResponse.user, authResponse.tokens);
         Alert.alert("Email verificado", "Tu nuevo email está confirmado.", [
-          { text: "OK", onPress: () => navigation.goBack() },
+          { text: "OK", onPress: handleBack },
         ]);
-      } else {
-        setAuth(authResponse.user, authResponse.tokens);
-        void Promise.all([
-          prefetchExerciseCatalog({ force: true }),
-          prefetchProductCatalog({ force: true, pageSize: 24 }),
-        ]);
-        setWelcomeMessage(`Bienvenido ${authResponse.user.name}`);
+        return;
       }
+
+      // register / login: create session — RootNavigator swaps to App stack at MainApp
+      setAuth(authResponse.user, authResponse.tokens);
+      void Promise.all([
+        prefetchExerciseCatalog({ force: true }),
+        prefetchProductCatalog({ force: true, pageSize: 24 }),
+      ]);
+      setWelcomeMessage(`Bienvenido ${authResponse.user.name}`);
     } catch (error: CaughtError) {
       triggerOtpShake();
       Alert.alert("Código inválido", getErrorMessage(error));
     } finally {
+      verifyInFlight.current = false;
       setIsLoading(false);
     }
   };
@@ -225,7 +264,7 @@ export default function VerifyEmailScreen() {
     >
       <ScreenHeader
         title="Verificar email"
-        onBack={() => navigation.goBack()}
+        onBack={handleBack}
         leadingDisabled={isLoading}
       />
       <KeyboardAvoidingView

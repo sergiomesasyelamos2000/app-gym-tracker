@@ -427,7 +427,7 @@ export default function ForgotPasswordScreen() {
                   color: theme.text,
                 },
               ]}
-              placeholder="Email"
+              placeholder="Correo electrónico"
               placeholderTextColor={theme.textTertiary}
               keyboardType="email-address"
               autoCapitalize="none"

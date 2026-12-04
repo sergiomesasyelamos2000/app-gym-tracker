@@ -27,6 +27,7 @@ import {
 } from "react-native-paper";
 import { ToastConfigParams } from "react-native-toast-message";
 import { ThemeProvider, useTheme, type Theme } from "./src/contexts/ThemeContext";
+import { useAuthStore } from "./src/store/useAuthStore";
 import { useNotificationSettingsStore } from "./src/store/useNotificationSettingsStore";
 import CustomToast from "./src/ui/CustomToast";
 import { SyncProvider } from "./src/components/SyncProvider";
@@ -125,6 +126,7 @@ function ThemedProviders({ children }: { children: React.ReactNode }) {
 
 function AppContent() {
   const { theme, isDark } = useTheme();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const navigationTheme = useMemo(
     () => buildNavigationTheme(theme, isDark),
     [theme, isDark]
@@ -193,7 +195,11 @@ function AppContent() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <NavigationContainer theme={navigationTheme}>
+      {/* Remount container on auth flip so VerifyEmail cannot stick after setAuth */}
+      <NavigationContainer
+        key={isAuthenticated ? "app" : "auth"}
+        theme={navigationTheme}
+      >
         <RootNavigator />
       </NavigationContainer>
       <Toast config={toastConfig} />

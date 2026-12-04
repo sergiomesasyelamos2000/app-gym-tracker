@@ -136,7 +136,7 @@ export async function logout(): Promise<LogoutResponseDto> {
   } catch (error) {
     // Even if server logout fails, we clear local state
     console.warn("Logout request failed, clearing local state anyway:", error);
-    return { message: "Logout local fallback" };
+    return { message: "Sesión cerrada localmente" };
   }
 }
 

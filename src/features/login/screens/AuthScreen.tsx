@@ -471,7 +471,7 @@ export default function AuthScreen() {
           password,
           name: name.trim(),
         });
-        (navigation as any).navigate("VerifyEmail", {
+        (navigation as any).push("VerifyEmail", {
           email: registerResponse.email,
           purpose: "register",
         });
@@ -500,7 +500,7 @@ export default function AuthScreen() {
         error.status === 403 &&
         details?.code === EMAIL_NOT_VERIFIED_CODE
       ) {
-        (navigation as any).navigate("VerifyEmail", {
+        (navigation as any).push("VerifyEmail", {
           email: details.email || email.trim().toLowerCase(),
           purpose: "login",
           autoResend: true,

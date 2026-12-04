@@ -75,24 +75,28 @@ export default function SettingsScreen() {
   };
 
   const handleExportData = () => {
-    Alert.alert("Export Data", "Export your nutrition data as CSV or JSON", [
-      { text: "Cancel", style: "cancel" },
-      { text: "CSV", onPress: () => console.log("Export as CSV") },
-      { text: "JSON", onPress: () => console.log("Export as JSON") },
-    ]);
+    Alert.alert(
+      "Exportar datos",
+      "Exporta tus datos de nutrición como CSV o JSON",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "CSV", onPress: () => console.log("Export as CSV") },
+        { text: "JSON", onPress: () => console.log("Export as JSON") },
+      ]
+    );
   };
 
   const handleClearCache = () => {
     Alert.alert(
-      "Clear Cache",
-      "Are you sure you want to clear the app cache?",
+      "Vaciar caché",
+      "¿Seguro que quieres vaciar la caché de la app?",
       [
-        { text: "Cancel", style: "cancel" },
+        { text: "Cancelar", style: "cancel" },
         {
-          text: "Clear",
+          text: "Vaciar",
           style: "destructive",
           onPress: () => {
-            Alert.alert("Success", "Cache cleared successfully");
+            Alert.alert("Listo", "Caché vaciada correctamente");
           },
         },
       ]
@@ -100,10 +104,10 @@ export default function SettingsScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert("Logout", "Are you sure you want to logout?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert("Cerrar sesión", "¿Seguro que quieres cerrar sesión?", [
+      { text: "Cancelar", style: "cancel" },
       {
-        text: "Logout",
+        text: "Cerrar sesión",
         style: "destructive",
         onPress: () => {
           console.log("User logged out");
@@ -123,8 +127,8 @@ export default function SettingsScreen() {
     },
     {
       id: "notifications",
-      title: "Notifications",
-      subtitle: "Receive app notifications",
+      title: "Notificaciones",
+      subtitle: "Recibir notificaciones de la app",
       icon: "notifications",
       type: "toggle",
       value: notifications,
@@ -132,8 +136,8 @@ export default function SettingsScreen() {
     },
     {
       id: "weekly-reminders",
-      title: "Weekly Progress Reminders",
-      subtitle: "Get reminded about your progress",
+      title: "Recordatorios semanales",
+      subtitle: "Recibe avisos sobre tu progreso",
       icon: "calendar",
       type: "toggle",
       value: weeklyReminders,
@@ -144,16 +148,16 @@ export default function SettingsScreen() {
   const nutritionSettings: SettingItem[] = [
     {
       id: "edit-macros",
-      title: "Edit Macro Goals",
-      subtitle: "Adjust your daily macro targets",
+      title: "Editar macros",
+      subtitle: "Ajusta tus objetivos diarios de macros",
       icon: "stats-chart",
       type: "navigate",
       onPress: handleEditMacros,
     },
     {
       id: "metric-units",
-      title: "Use Metric Units",
-      subtitle: "Display values in kg/cm",
+      title: "Usar unidades métricas",
+      subtitle: "Mostrar valores en kg/cm",
       icon: "speedometer",
       type: "toggle",
       value: metricUnits,
@@ -164,16 +168,16 @@ export default function SettingsScreen() {
   const dataSettings: SettingItem[] = [
     {
       id: "export-data",
-      title: "Export Data",
-      subtitle: "Download your nutrition data",
+      title: "Exportar datos",
+      subtitle: "Descarga tus datos de nutrición",
       icon: "download",
       type: "action",
       onPress: handleExportData,
     },
     {
       id: "clear-cache",
-      title: "Clear Cache",
-      subtitle: "Free up storage space",
+      title: "Vaciar caché",
+      subtitle: "Liberar espacio de almacenamiento",
       icon: "trash",
       type: "action",
       onPress: handleClearCache,
@@ -224,7 +228,7 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <NutritionScreenHeader
-        title="Settings"
+        title="Ajustes"
         onBack={() => navigation.goBack()}
       />
 
@@ -237,21 +241,21 @@ export default function SettingsScreen() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Nutrition</Text>
+          <Text style={styles.sectionTitle}>Nutrición</Text>
           <View style={styles.settingsGroup}>
             {nutritionSettings.map(renderSettingItem)}
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Data</Text>
+          <Text style={styles.sectionTitle}>Datos</Text>
           <View style={styles.settingsGroup}>
             {dataSettings.map(renderSettingItem)}
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Account</Text>
+          <Text style={styles.sectionTitle}>Cuenta</Text>
           <View style={styles.settingsGroup}>
             <TouchableOpacity
               style={[styles.settingItem, styles.logoutButton]}
@@ -272,7 +276,7 @@ export default function SettingsScreen() {
               </View>
               <View style={styles.settingContent}>
                 <Text style={[styles.settingTitle, styles.logoutText]}>
-                  Logout
+                  Cerrar sesión
                 </Text>
               </View>
             </TouchableOpacity>
@@ -281,9 +285,9 @@ export default function SettingsScreen() {
 
         <View style={styles.aboutSection}>
           <Text style={styles.aboutTitle}>EvoFit</Text>
-          <Text style={styles.aboutVersion}>Version 1.0.0</Text>
+          <Text style={styles.aboutVersion}>Versión 1.0.0</Text>
           <Text style={styles.aboutCopyright}>
-            2024 EvoFit. All rights reserved.
+            2024 EvoFit. Todos los derechos reservados.
           </Text>
         </View>
       </ScrollView>

@@ -414,7 +414,7 @@ export default function ProfileScreen() {
             {
               text: "Introducir código",
               onPress: () =>
-                (navigation as any).navigate("VerifyEmail", {
+                (navigation as any).navigate("VerifyEmailChange", {
                   email: updatedUser.pendingEmail,
                   purpose: "email_change",
                 }),
@@ -646,7 +646,7 @@ export default function ProfileScreen() {
           {user.pendingEmail ? (
             <TouchableOpacity
               onPress={() =>
-                (navigation as any).navigate("VerifyEmail", {
+                (navigation as any).navigate("VerifyEmailChange", {
                   email: user.pendingEmail,
                   purpose: "email_change",
                 })

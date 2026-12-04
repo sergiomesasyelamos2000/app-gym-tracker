@@ -1,9 +1,9 @@
 /**
  * RootNavigator - Handles authentication-based navigation
  *
- * Shows AuthScreen when user is not authenticated
- * Shows BottomTabs when user is authenticated
- * Includes SubscriptionStack as modal accessible from anywhere
+ * Auth and app use separate navigator trees. The app stack must NOT reuse the
+ * screen name "VerifyEmail" — React Navigation can restore that route after
+ * setAuth and leave the user stuck on verification instead of MainApp.
  */
 
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -28,19 +28,17 @@ import { useAuthStore } from "../store/useAuthStore";
 import { useOnboardingStore } from "../store/useOnboardingStore";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
 
-const Stack = createNativeStackNavigator();
+const AuthStack = createNativeStackNavigator();
+const AppStack = createNativeStackNavigator();
 
 export const RootNavigator = () => {
   const { theme } = useTheme();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const user = useAuthStore((state) => state.user);
   const hasSeenOnboarding = useOnboardingStore(
     (state) => state.hasSeenOnboarding
   );
   const onboardingHydrated = useOnboardingStore((state) => state.hasHydrated);
-  const fetchSubscription = useSubscriptionStore(
-    (state) => state.setSubscription
-  );
+  useSubscriptionStore((state) => state.setSubscription);
   const [isInitializing, setIsInitializing] = useState(true);
   const hasWarmedUpCatalogRef = useRef(false);
   const MainAppComponent = useRef<React.ComponentType<any> | null>(null);
@@ -48,22 +46,13 @@ export const RootNavigator = () => {
     null
   );
 
-  // Check if auth state is loaded from AsyncStorage
   useEffect(() => {
-    // Small delay to ensure zustand persist has loaded state from AsyncStorage
     const timer = setTimeout(() => {
       setIsInitializing(false);
     }, 100);
 
     return () => clearTimeout(timer);
   }, []);
-
-  // Load subscription data when authenticated
-  useEffect(() => {
-    if (isAuthenticated && !isInitializing) {
-      // Subscription will be loaded by useSubscription hook in components
-    }
-  }, [isAuthenticated, isInitializing]);
 
   useEffect(() => {
     if (!isAuthenticated || isInitializing) {
@@ -101,7 +90,6 @@ export const RootNavigator = () => {
     };
   }, [isAuthenticated, isInitializing]);
 
-  // Show loading screen while checking auth + onboarding persistence
   if (isInitializing || !onboardingHydrated) {
     return (
       <View
@@ -125,54 +113,60 @@ export const RootNavigator = () => {
         .SubscriptionStack;
   }
 
-  // Show auth screen or main app with subscription stack
   return (
     <View style={styles.root}>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {isAuthenticated ? (
-          <>
-            <Stack.Screen
-              name="MainApp"
-              component={MainAppComponent.current as React.ComponentType<any>}
+      {isAuthenticated ? (
+        <AppStack.Navigator
+          key="app"
+          initialRouteName="MainApp"
+          screenOptions={{ headerShown: false }}
+        >
+          <AppStack.Screen
+            name="MainApp"
+            component={MainAppComponent.current as React.ComponentType<any>}
+          />
+          <AppStack.Screen
+            name="SubscriptionStack"
+            component={
+              SubscriptionStackComponent.current as React.ComponentType<any>
+            }
+            options={{
+              presentation: "modal",
+              headerShown: false,
+            }}
+          />
+          {/* Distinct name so auth-stack "VerifyEmail" state cannot be restored here */}
+          <AppStack.Screen
+            name="VerifyEmailChange"
+            component={VerifyEmailScreen}
+            options={{ animation: "slide_from_right" }}
+          />
+        </AppStack.Navigator>
+      ) : (
+        <AuthStack.Navigator
+          key="auth"
+          initialRouteName={hasSeenOnboarding ? "Auth" : "Onboarding"}
+          screenOptions={{ headerShown: false }}
+        >
+          {!hasSeenOnboarding ? (
+            <AuthStack.Screen
+              name="Onboarding"
+              component={OnboardingScreen}
             />
-            <Stack.Screen
-              name="SubscriptionStack"
-              component={
-                SubscriptionStackComponent.current as React.ComponentType<any>
-              }
-              options={{
-                presentation: "modal",
-                headerShown: false,
-              }}
-            />
-            <Stack.Screen
-              name="VerifyEmail"
-              component={VerifyEmailScreen}
-              options={{ animation: "slide_from_right" }}
-            />
-          </>
-        ) : (
-          <>
-            {!hasSeenOnboarding ? (
-              <Stack.Screen
-                name="Onboarding"
-                component={OnboardingScreen}
-              />
-            ) : null}
-            <Stack.Screen name="Auth" component={AuthScreen} />
-            <Stack.Screen
-              name="ForgotPassword"
-              component={ForgotPasswordScreen}
-              options={{ animation: "slide_from_right" }}
-            />
-            <Stack.Screen
-              name="VerifyEmail"
-              component={VerifyEmailScreen}
-              options={{ animation: "slide_from_right" }}
-            />
-          </>
-        )}
-      </Stack.Navigator>
+          ) : null}
+          <AuthStack.Screen name="Auth" component={AuthScreen} />
+          <AuthStack.Screen
+            name="ForgotPassword"
+            component={ForgotPasswordScreen}
+            options={{ animation: "slide_from_right" }}
+          />
+          <AuthStack.Screen
+            name="VerifyEmail"
+            component={VerifyEmailScreen}
+            options={{ animation: "slide_from_right" }}
+          />
+        </AuthStack.Navigator>
+      )}
       {isAuthenticated ? <AppleProfileCompletionGate /> : null}
       <KeyboardDismissButton />
     </View>

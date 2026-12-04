@@ -118,7 +118,7 @@ export default function ShoppingListScreen() {
 
     const purchasedCount = items.filter((item) => item.purchased).length;
     if (purchasedCount === 0) {
-      Alert.alert("Info", "No hay productos comprados para eliminar");
+      Alert.alert("Información", "No hay productos comprados para eliminar");
       return;
     }
 
@@ -155,7 +155,7 @@ export default function ShoppingListScreen() {
     if (!userProfile) return;
 
     if (items.length === 0) {
-      Alert.alert("Info", "La lista de compras ya está vacía");
+      Alert.alert("Información", "La lista de compras ya está vacía");
       return;
     }
 

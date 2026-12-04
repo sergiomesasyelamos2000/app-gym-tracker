@@ -209,7 +209,7 @@ async function refreshFirstPageProductCacheInBackground(
 export function getCurrentUserId(): string {
   const userId = useAuthStore.getState().user?.id;
   if (!userId) {
-    throw new Error("User not authenticated. Please log in.");
+    throw new Error("Usuario no autenticado. Inicia sesión.");
   }
   return userId;
 }
@@ -700,7 +700,7 @@ export async function getDailyEntries(
   if (fresh) return fresh;
 
   throw new Error(
-    `Unable to load diary for ${date}: no local snapshot and network failed`
+    `No se pudo cargar el diario de ${date}: sin datos locales y falló la red`
   );
 }
 
