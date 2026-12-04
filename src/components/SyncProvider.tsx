@@ -12,8 +12,8 @@ interface SyncProviderProps {
 }
 
 /**
- * Boots background sync (AsyncStorage queue). Intentionally silent (Hevy-style):
- * no offline/pending banners — sync runs under the hood.
+ * Boots background sync (AsyncStorage queue). Hevy-style silence for pending
+ * work (no offline banners). Exhausted ops move to dead-letter quietly.
  *
  * Live offline mutations use AsyncStorage
  * (`offlineRoutineService` / `offlineNutritionService`) + `@sync_queue`.

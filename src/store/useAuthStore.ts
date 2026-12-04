@@ -7,6 +7,7 @@ import { invalidateExerciseCatalogMemory } from "../services/exerciseCatalogCach
 import { clearExerciseMediaCache } from "../services/exerciseMediaCache";
 import { clearNutritionOfflineData } from "../services/clearNutritionOfflineData";
 import { clearRoutineOfflineData } from "../services/clearRoutineOfflineData";
+import { clearDeadLetter } from "../services/syncQueue";
 import { useNavigationStore } from "./useNavigationStore";
 import { useSyncStore } from "./useSyncStore";
 
@@ -86,6 +87,7 @@ export const useAuthStore = create<AuthState>()(
         await clearRoutineOfflineData();
         await clearNutritionOfflineData();
         await clearExerciseMediaCache();
+        await clearDeadLetter();
         useSyncStore.getState().resetSync();
       },
 

@@ -53,6 +53,7 @@ import { NUTRITION_ID_MAPPING_KEY } from "./nutritionOfflineKeys";
 import {
   PendingOperation,
   SYNC_QUEUE_KEY,
+  abandonToDeadLetter,
   getPendingCount,
   getPendingOperations,
   isOnline,
@@ -63,6 +64,32 @@ const MAX_RETRIES = 3;
 const SYNC_INTERVAL_MS = 60000; // 1 minute
 let syncIntervalId: ReturnType<typeof setTimeout> | null = null;
 let isSyncing = false;
+
+const SYNC_OP_LABELS: Record<PendingOperation["type"], string> = {
+  CREATE_ROUTINE: "crear rutina",
+  UPDATE_ROUTINE: "actualizar rutina",
+  DELETE_ROUTINE: "eliminar rutina",
+  CREATE_SESSION: "guardar entrenamiento",
+  CREATE_FOLDER: "crear carpeta",
+  RENAME_FOLDER: "renombrar carpeta",
+  DELETE_FOLDER: "eliminar carpeta",
+  UPSERT_LAYOUT: "ordenar rutinas",
+  CREATE_FOOD_ENTRY: "añadir comida",
+  UPDATE_FOOD_ENTRY: "actualizar comida",
+  DELETE_FOOD_ENTRY: "eliminar comida",
+  CREATE_CUSTOM_PRODUCT: "crear producto",
+  UPDATE_CUSTOM_PRODUCT: "actualizar producto",
+  DELETE_CUSTOM_PRODUCT: "eliminar producto",
+  CREATE_CUSTOM_MEAL: "crear comida",
+  UPDATE_CUSTOM_MEAL: "actualizar comida",
+  DELETE_CUSTOM_MEAL: "eliminar comida",
+  ADD_FAVORITE: "añadir favorito",
+  REMOVE_FAVORITE: "quitar favorito",
+};
+
+function labelForSyncOp(type: PendingOperation["type"]): string {
+  return SYNC_OP_LABELS[type] ?? type;
+}
 
 /**
  * Process all pending operations in the sync queue
@@ -96,8 +123,11 @@ export async function processSyncQueue(): Promise<{
 
     for (const operation of operations) {
       try {
-        const success = await processOperation(operation);
-        if (success) {
+        const result = await processOperation(operation);
+        if (result === "abandoned") {
+          continue;
+        }
+        if (result) {
           await removeFromSyncQueue(operation.id);
           successCount++;
         } else {
@@ -122,12 +152,17 @@ export async function processSyncQueue(): Promise<{
   return { success: successCount, failed: failedCount };
 }
 
+type ProcessResult = boolean | "abandoned";
+
 /**
  * Process a single operation
  */
-async function processOperation(operation: PendingOperation): Promise<boolean> {
+async function processOperation(
+  operation: PendingOperation
+): Promise<ProcessResult> {
   if (operation.retries >= MAX_RETRIES) {
-    return false;
+    await abandonExhaustedOperation(operation);
+    return "abandoned";
   }
 
   try {
@@ -210,7 +245,8 @@ async function processOperation(operation: PendingOperation): Promise<boolean> {
 
       default:
         console.warn(`[AutoSync] Unknown operation type:`, operation.type);
-        return false;
+        await abandonExhaustedOperation(operation, "tipo desconocido");
+        return "abandoned";
     }
   } catch (error: CaughtError) {
     console.error(
@@ -218,10 +254,13 @@ async function processOperation(operation: PendingOperation): Promise<boolean> {
       getErrorMessage(error)
     );
 
-    // Increment retry count
     operation.retries++;
 
-    // Update operation in queue with new retry count
+    if (operation.retries >= MAX_RETRIES) {
+      await abandonExhaustedOperation(operation, getErrorMessage(error));
+      return "abandoned";
+    }
+
     const operations = await getPendingOperations();
     const updatedOps = operations.map((op) =>
       op.id === operation.id ? operation : op
@@ -230,6 +269,25 @@ async function processOperation(operation: PendingOperation): Promise<boolean> {
 
     return false;
   }
+}
+
+async function abandonExhaustedOperation(
+  operation: PendingOperation,
+  lastError?: string
+): Promise<void> {
+  const label = labelForSyncOp(operation.type);
+  console.warn(
+    `[AutoSync] Abandoning ${operation.type} after ${operation.retries} retries`,
+    lastError ?? ""
+  );
+  useSyncStore
+    .getState()
+    .addSyncError(
+      lastError
+        ? `No se pudo sincronizar (${label}): ${lastError}`
+        : `No se pudo sincronizar (${label})`
+    );
+  await abandonToDeadLetter(operation);
 }
 
 /**

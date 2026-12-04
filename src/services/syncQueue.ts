@@ -14,6 +14,9 @@ import type {
 } from "@sergiomesasyelamos2000/shared";
 
 export const SYNC_QUEUE_KEY = "@sync_queue";
+/** Ops that exhausted retries — kept for diagnostics, not reprocessed. */
+export const SYNC_DEAD_LETTER_KEY = "@sync_dead_letter";
+const MAX_DEAD_LETTER_ENTRIES = 50;
 
 export type SyncOperationType =
   | "CREATE_ROUTINE"
@@ -124,6 +127,11 @@ export type PendingOperation = {
   };
 }[SyncOperationType];
 
+export type DeadLetterOperation = PendingOperation & {
+  abandonedAt: number;
+  reason: "max_retries";
+};
+
 export function isNutritionSyncOperation(
   op: Pick<PendingOperation, "type">
 ): boolean {
@@ -206,6 +214,50 @@ export async function removeFromSyncQueue(operationId: string): Promise<void> {
     await AsyncStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(filtered));
   } catch (error) {
     console.error("[SyncQueue] Failed to remove operation:", error);
+  }
+}
+
+/**
+ * Move an exhausted op out of the live queue into dead-letter storage.
+ */
+export async function abandonToDeadLetter(
+  operation: PendingOperation
+): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(SYNC_DEAD_LETTER_KEY);
+    const existing: DeadLetterOperation[] = raw ? JSON.parse(raw) : [];
+    const entry: DeadLetterOperation = {
+      ...operation,
+      abandonedAt: Date.now(),
+      reason: "max_retries",
+    };
+    const next = [...existing.filter((op) => op.id !== operation.id), entry].slice(
+      -MAX_DEAD_LETTER_ENTRIES
+    );
+    await AsyncStorage.setItem(SYNC_DEAD_LETTER_KEY, JSON.stringify(next));
+    await removeFromSyncQueue(operation.id);
+  } catch (error) {
+    console.error("[SyncQueue] Failed to abandon operation:", error);
+    // Still drop from live queue so sync is not blocked forever.
+    await removeFromSyncQueue(operation.id);
+  }
+}
+
+export async function getDeadLetterOperations(): Promise<DeadLetterOperation[]> {
+  try {
+    const raw = await AsyncStorage.getItem(SYNC_DEAD_LETTER_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (error) {
+    console.error("[SyncQueue] Failed to read dead letter:", error);
+    return [];
+  }
+}
+
+export async function clearDeadLetter(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(SYNC_DEAD_LETTER_KEY);
+  } catch (error) {
+    console.error("[SyncQueue] Failed to clear dead letter:", error);
   }
 }
 
