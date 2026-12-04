@@ -103,11 +103,11 @@ export async function writeDiaryDayCache(
 }
 
 async function fetchAndCacheDailyEntries(
-  userId: string,
+  _userId: string,
   date: string
 ): Promise<DailyNutritionSummary> {
   const summary = await apiFetch<DailyNutritionSummary>(
-    `nutrition/diary/${userId}/${date}`,
+    `nutrition/diary/${date}`,
     { method: "GET" }
   );
   await writeDiaryDayCache(summary);
@@ -290,8 +290,8 @@ export async function postPhoto(
   return [];
 }
 
-export async function getAIUsage(userId: string): Promise<AIUsageResponseDto> {
-  return apiFetch<AIUsageResponseDto>(`nutrition/usage/${userId}`, {
+export async function getAIUsage(_userId?: string): Promise<AIUsageResponseDto> {
+  return apiFetch<AIUsageResponseDto>("nutrition/usage", {
     method: "GET",
   });
 }
@@ -590,10 +590,9 @@ export async function getProductDetail(code: string): Promise<Product> {
 
 // User Profile Management
 export async function getUserProfile(
-  userId: string,
+  _userId?: string,
 ): Promise<UserNutritionProfileResponseDto> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<UserNutritionProfileResponseDto>(`nutrition/profile/${id}`, {
+  return apiFetch<UserNutritionProfileResponseDto>("nutrition/profile", {
     method: "GET",
   });
 }
@@ -643,10 +642,9 @@ export async function createUserProfile(
 
 export async function updateUserProfile(
   updates: UpdateUserNutritionProfileDto,
-  userId?: string,
+  _userId?: string,
 ): Promise<UserNutritionProfileResponseDto> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<UserNutritionProfileResponseDto>(`nutrition/profile/${id}`, {
+  return apiFetch<UserNutritionProfileResponseDto>("nutrition/profile", {
     method: "PUT",
     body: JSON.stringify(updates),
   });
@@ -654,16 +652,12 @@ export async function updateUserProfile(
 
 export async function updateMacroGoals(
   goals: MacroGoals,
-  userId?: string,
+  _userId?: string,
 ): Promise<UserNutritionProfileResponseDto> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<UserNutritionProfileResponseDto>(
-    `nutrition/profile/${id}/goals`,
-    {
-      method: "PUT",
-      body: JSON.stringify(goals),
-    },
-  );
+  return apiFetch<UserNutritionProfileResponseDto>("nutrition/profile/goals", {
+    method: "PUT",
+    body: JSON.stringify(goals),
+  });
 }
 
 // Food Diary Management
@@ -729,11 +723,10 @@ export async function deleteFoodEntry(entryId: string): Promise<void> {
 // Get weekly/monthly summaries
 export async function getWeeklySummary(
   startDate: string,
-  userId?: string,
+  _userId?: string,
 ): Promise<DailyNutritionSummary[]> {
-  const id = userId || getCurrentUserId();
   return apiFetch<DailyNutritionSummary[]>(
-    `nutrition/diary/${id}/weekly?startDate=${startDate}`,
+    `nutrition/diary/weekly?startDate=${startDate}`,
     {
       method: "GET",
     },
@@ -743,11 +736,10 @@ export async function getWeeklySummary(
 export async function getMonthlySummary(
   year: number,
   month: number,
-  userId?: string,
+  _userId?: string,
 ): Promise<DailyNutritionSummary[]> {
-  const id = userId || getCurrentUserId();
   return apiFetch<DailyNutritionSummary[]>(
-    `nutrition/diary/${id}/monthly?year=${year}&month=${month}`,
+    `nutrition/diary/monthly?year=${year}&month=${month}`,
     {
       method: "GET",
     },
@@ -768,10 +760,9 @@ export async function addToShoppingList(
 }
 
 export async function getShoppingList(
-  userId?: string,
+  _userId?: string,
 ): Promise<ShoppingListItem[]> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<ShoppingListItem[]>(`nutrition/shopping-list/${id}`, {
+  return apiFetch<ShoppingListItem[]>("nutrition/shopping-list", {
     method: "GET",
   });
 }
@@ -788,10 +779,10 @@ export async function updateShoppingListItem(
 
 export async function togglePurchased(
   itemId: string,
-  userId: string,
+  _userId?: string,
 ): Promise<ShoppingListItem> {
   return apiFetch<ShoppingListItem>(
-    `nutrition/shopping-list/${userId}/${itemId}/toggle`,
+    `nutrition/shopping-list/${itemId}/toggle`,
     {
       method: "PUT",
     },
@@ -804,16 +795,14 @@ export async function deleteShoppingListItem(itemId: string): Promise<void> {
   });
 }
 
-export async function clearPurchasedItems(userId?: string): Promise<number> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<number>(`nutrition/shopping-list/${id}/purchased`, {
+export async function clearPurchasedItems(_userId?: string): Promise<number> {
+  return apiFetch<number>("nutrition/shopping-list/purchased", {
     method: "DELETE",
   });
 }
 
-export async function clearShoppingList(userId?: string): Promise<void> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<void>(`nutrition/shopping-list/${id}/all`, {
+export async function clearShoppingList(_userId?: string): Promise<void> {
+  return apiFetch<void>("nutrition/shopping-list/all", {
     method: "DELETE",
   });
 }
@@ -832,45 +821,37 @@ export async function addFavorite(
 }
 
 export async function getFavorites(
-  userId?: string,
+  _userId?: string,
 ): Promise<FavoriteProduct[]> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<FavoriteProduct[]>(`nutrition/favorites/${id}`, {
+  return apiFetch<FavoriteProduct[]>("nutrition/favorites", {
     method: "GET",
   });
 }
 
 export async function isFavorite(
   productCode: string,
-  userId?: string,
+  _userId?: string,
 ): Promise<boolean> {
-  const id = userId || getCurrentUserId();
-  const result = await apiFetch<boolean>(
-    `nutrition/favorites/${id}/check/${productCode}`,
-    {
-      method: "GET",
-    },
-  );
-  return result;
+  return apiFetch<boolean>(`nutrition/favorites/check/${productCode}`, {
+    method: "GET",
+  });
 }
 
 export async function removeFavoriteByProductCode(
   productCode: string,
-  userId?: string,
+  _userId?: string,
 ): Promise<void> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<void>(`nutrition/favorites/${id}/product/${productCode}`, {
+  return apiFetch<void>(`nutrition/favorites/product/${productCode}`, {
     method: "DELETE",
   });
 }
 
 export async function searchFavorites(
   query: string,
-  userId?: string,
+  _userId?: string,
 ): Promise<FavoriteProduct[]> {
-  const id = userId || getCurrentUserId();
   return apiFetch<FavoriteProduct[]>(
-    `nutrition/favorites/${id}/search?query=${encodeURIComponent(query)}`,
+    `nutrition/favorites/search?query=${encodeURIComponent(query)}`,
     {
       method: "GET",
     },
@@ -902,25 +883,20 @@ export async function createCustomProduct(
 }
 
 export async function getCustomProducts(
-  userId?: string,
+  _userId?: string,
 ): Promise<CustomProduct[]> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<CustomProduct[]>(`nutrition/custom-products/${id}`, {
+  return apiFetch<CustomProduct[]>("nutrition/custom-products", {
     method: "GET",
   });
 }
 
 export async function getCustomProductById(
   productId: string,
-  userId?: string,
+  _userId?: string,
 ): Promise<CustomProduct> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<CustomProduct>(
-    `nutrition/custom-products/${id}/${productId}`,
-    {
-      method: "GET",
-    },
-  );
+  return apiFetch<CustomProduct>(`nutrition/custom-products/${productId}`, {
+    method: "GET",
+  });
 }
 
 export async function updateCustomProduct(
@@ -950,11 +926,10 @@ export async function deleteCustomProduct(productId: string): Promise<void> {
 
 export async function searchCustomProducts(
   query: string,
-  userId?: string,
+  _userId?: string,
 ): Promise<CustomProduct[]> {
-  const id = userId || getCurrentUserId();
   return apiFetch<CustomProduct[]>(
-    `nutrition/custom-products/${id}/search?query=${encodeURIComponent(query)}`,
+    `nutrition/custom-products/search?query=${encodeURIComponent(query)}`,
     {
       method: "GET",
     },
@@ -1005,20 +980,18 @@ export async function createCustomMeal(
 }
 
 export async function getCustomMeals(
-  userId?: string,
+  _userId?: string,
 ): Promise<CustomMealListItem[]> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<CustomMealListItem[]>(`nutrition/custom-meals/${id}`, {
+  return apiFetch<CustomMealListItem[]>("nutrition/custom-meals", {
     method: "GET",
   });
 }
 
 export async function getCustomMealById(
   mealId: string,
-  userId?: string,
+  _userId?: string,
 ): Promise<CustomMeal> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<CustomMeal>(`nutrition/custom-meals/${id}/${mealId}`, {
+  return apiFetch<CustomMeal>(`nutrition/custom-meals/${mealId}`, {
     method: "GET",
   });
 }
@@ -1068,11 +1041,10 @@ export async function duplicateCustomMeal(mealId: string): Promise<CustomMeal> {
 
 export async function searchCustomMeals(
   query: string,
-  userId?: string,
+  _userId?: string,
 ): Promise<CustomMealListItem[]> {
-  const id = userId || getCurrentUserId();
   return apiFetch<CustomMealListItem[]>(
-    `nutrition/custom-meals/${id}/search?query=${encodeURIComponent(query)}`,
+    `nutrition/custom-meals/search?query=${encodeURIComponent(query)}`,
     {
       method: "GET",
     },

@@ -92,6 +92,10 @@ describe("nutritionService local-first diary", () => {
     const result = await getDailyEntries("u1", "2026-10-16");
     expect(result.entries[0].productName).toBe("From network");
     expect(memory.has(NUTRITION_DIARY_CACHE_KEY)).toBe(true);
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      "nutrition/diary/2026-10-16",
+      expect.objectContaining({ method: "GET" }),
+    );
   });
 
   it("hasLocalDiarySnapshot distinguishes miss vs empty day hit", async () => {

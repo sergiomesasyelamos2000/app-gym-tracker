@@ -5,7 +5,6 @@ import type {
   UpdateNutritionPlanDto as UpdateNutritionPlanRequest,
 } from "@sergiomesasyelamos2000/shared";
 import { apiFetch } from "../../../api/client";
-import { getCurrentUserId } from "./nutritionService";
 
 const PLAN_GENERATION_TIMEOUT_MS = 240000;
 
@@ -16,29 +15,26 @@ function omitUserId<T extends object>(payload: T): Omit<T, "userId"> {
 }
 
 export async function getNutritionPlans(
-  userId?: string
+  _userId?: string
 ): Promise<NutritionPlanListItem[]> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<NutritionPlanListItem[]>(`nutrition/plans/${id}`, {
+  return apiFetch<NutritionPlanListItem[]>("nutrition/plans", {
     method: "GET",
   });
 }
 
 export async function getActiveNutritionPlan(
-  userId?: string
+  _userId?: string
 ): Promise<NutritionPlan | null> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<NutritionPlan | null>(`nutrition/plans/${id}/active`, {
+  return apiFetch<NutritionPlan | null>("nutrition/plans/active", {
     method: "GET",
   });
 }
 
 export async function getNutritionPlanById(
   planId: string,
-  userId?: string
+  _userId?: string
 ): Promise<NutritionPlan> {
-  const id = userId || getCurrentUserId();
-  return apiFetch<NutritionPlan>(`nutrition/plans/${id}/${planId}`, {
+  return apiFetch<NutritionPlan>(`nutrition/plans/${planId}`, {
     method: "GET",
   });
 }
