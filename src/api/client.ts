@@ -137,7 +137,7 @@ function handleAuthFailure(endpoint: string) {
 
   try {
     const authStore = useAuthStore.getState();
-    authStore.clearAuth();
+    void authStore.clearAuth();
     notifySessionExpiredOnce();
   } finally {
     // Small delay to debounce multiple 401 responses in parallel

@@ -23,7 +23,7 @@ interface AuthState {
   setAuth: (user: UserResponseDto, tokens: AuthTokens) => void;
   updateUser: (user: Partial<UserResponseDto>) => void;
   updateTokens: (tokens: AuthTokens) => void;
-  clearAuth: () => void;
+  clearAuth: () => Promise<void>;
   setLoading: (isLoading: boolean) => void;
   setWelcomeMessage: (message: string | null) => void;
   clearWelcomeMessage: () => void;
@@ -70,17 +70,11 @@ export const useAuthStore = create<AuthState>()(
         });
       },
 
-      // Clear authentication state
-      clearAuth: () => {
+      // Clear authentication state and await local offline purge
+      clearAuth: async () => {
         const navigation = useNavigationStore.getState();
         navigation.resetHomeGate();
         navigation.resetAllTabs();
-        void (async () => {
-          await clearRoutineOfflineData();
-          await clearNutritionOfflineData();
-          await clearExerciseMediaCache();
-          useSyncStore.getState().resetSync();
-        })();
         set({
           user: null,
           accessToken: null,
@@ -89,6 +83,10 @@ export const useAuthStore = create<AuthState>()(
           isLoading: false,
           welcomeMessage: null,
         });
+        await clearRoutineOfflineData();
+        await clearNutritionOfflineData();
+        await clearExerciseMediaCache();
+        useSyncStore.getState().resetSync();
       },
 
       // Set loading state
@@ -107,8 +105,8 @@ export const useAuthStore = create<AuthState>()(
       // Logout (clear state and storage)
       logout: async () => {
         invalidateExerciseCatalogMemory();
-        get().clearAuth();
-        // AsyncStorage is cleared automatically by zustand persist
+        await get().clearAuth();
+        // Auth persist fields clear via zustand persist after set()
       },
     }),
     {

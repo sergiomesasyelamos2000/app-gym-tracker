@@ -139,9 +139,6 @@ export default function ProfileScreen() {
   // Subscription store
   const subscription = useSubscriptionStore((state) => state.subscription);
   const isPremium = useSubscriptionStore((state) => state.isPremium);
-  const clearNutritionData = useNutritionStore(
-    (state) => state.clearNutritionData
-  );
   const clearSubscription = useSubscriptionStore(
     (state) => state.clearSubscription
   );
@@ -546,7 +543,7 @@ export default function ProfileScreen() {
                       setIsDeletingAccount(true);
                       await deleteAccountService(user.id);
                       clearSubscription();
-                      clearNutritionData();
+                      // logout awaits clearAuth: routines + nutrition + media offline purge
                       await logout();
                     } catch (error) {
                       console.error("Error deleting account:", error);
