@@ -12,6 +12,7 @@ import type {
   UpdateCustomMealDto,
   UpdateCustomProductDto,
   UpdateFoodEntryDto,
+  UpdateNutritionPlanDto,
   UpdateUserNutritionProfileDto,
   UserMacroGoals,
   UserNutritionProfileResponseDto,
@@ -50,7 +51,10 @@ export type SyncOperationType =
   | "CLEAR_SHOPPING_ALL"
   | "CREATE_USER_PROFILE"
   | "UPDATE_USER_PROFILE"
-  | "UPDATE_MACRO_GOALS";
+  | "UPDATE_MACRO_GOALS"
+  | "UPDATE_NUTRITION_PLAN"
+  | "ACTIVATE_NUTRITION_PLAN"
+  | "DELETE_NUTRITION_PLAN";
 
 export const NUTRITION_SYNC_OPERATION_TYPES: readonly SyncOperationType[] = [
   "CREATE_FOOD_ENTRY",
@@ -73,6 +77,9 @@ export const NUTRITION_SYNC_OPERATION_TYPES: readonly SyncOperationType[] = [
   "CREATE_USER_PROFILE",
   "UPDATE_USER_PROFILE",
   "UPDATE_MACRO_GOALS",
+  "UPDATE_NUTRITION_PLAN",
+  "ACTIVATE_NUTRITION_PLAN",
+  "DELETE_NUTRITION_PLAN",
 ] as const;
 
 export const ROUTINE_SYNC_OPERATION_TYPES: readonly SyncOperationType[] = [
@@ -165,7 +172,13 @@ export type OperationPayload =
       type: "UPDATE_USER_PROFILE";
       data: UpdateUserNutritionProfileDto;
     }
-  | { type: "UPDATE_MACRO_GOALS"; data: UserMacroGoals };
+  | { type: "UPDATE_MACRO_GOALS"; data: UserMacroGoals }
+  | {
+      type: "UPDATE_NUTRITION_PLAN";
+      data: { id: string } & UpdateNutritionPlanDto;
+    }
+  | { type: "ACTIVATE_NUTRITION_PLAN"; data: { id: string } }
+  | { type: "DELETE_NUTRITION_PLAN"; data: { id: string } };
 
 export type PendingOperation = {
   [K in SyncOperationType]: {
@@ -258,6 +271,22 @@ export async function addToSyncQueue<T extends SyncOperationType>(
 
     if (type === "CLEAR_SHOPPING_ALL") {
       queue = queue.filter((op) => op.type !== "CLEAR_SHOPPING_ALL");
+    }
+
+    if (type === "UPDATE_NUTRITION_PLAN") {
+      const planId = (payload as { id: string }).id;
+      queue = queue.filter(
+        (op) =>
+          !(
+            op.type === "UPDATE_NUTRITION_PLAN" &&
+            (op.payload as { id: string }).id === planId
+          )
+      );
+    }
+
+    if (type === "ACTIVATE_NUTRITION_PLAN") {
+      // Latest activate wins globally (only one active plan).
+      queue = queue.filter((op) => op.type !== "ACTIVATE_NUTRITION_PLAN");
     }
 
     queue.push(operation);

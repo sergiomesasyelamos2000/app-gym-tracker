@@ -24,13 +24,23 @@ import {
   NUTRITION_FAVORITES_KEY,
   NUTRITION_PRODUCTS_FIRST_PAGE_KEY,
   NUTRITION_PRODUCTS_FIRST_PAGE_SYNC_KEY,
-  NUTRITION_PROFILE_KEY,
-  NUTRITION_SHOPPING_LIST_KEY,
 } from "../../../services/nutritionOfflineKeys";
+import {
+  readProfileCache,
+  readShoppingListCache,
+  writeProfileCache,
+  writeShoppingListCache,
+} from "../../../services/nutritionCacheIO";
 import { useAuthStore } from "../../../store/useAuthStore";
 import { useNutritionStore } from "../../../store/useNutritionStore";
 import type { CaughtError } from "../../../types";
 import { getPendingOperations } from "../../../services/syncQueue";
+
+export {
+  readShoppingListCache,
+  writeShoppingListCache,
+  writeProfileCache,
+};
 
 export interface AIUsageResponseDto {
   isPremium: boolean;
@@ -592,23 +602,6 @@ export async function getProductDetail(code: string): Promise<Product> {
   });
 }
 
-async function readProfileCache(): Promise<UserNutritionProfileResponseDto | null> {
-  try {
-    const raw = await AsyncStorage.getItem(NUTRITION_PROFILE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as UserNutritionProfileResponseDto;
-  } catch {
-    return null;
-  }
-}
-
-export async function writeProfileCache(
-  profile: UserNutritionProfileResponseDto
-): Promise<void> {
-  await safeSetItem(NUTRITION_PROFILE_KEY, JSON.stringify(profile));
-  useNutritionStore.getState().setUserProfile(profile);
-}
-
 async function fetchAndCacheUserProfile(): Promise<UserNutritionProfileResponseDto> {
   const profile = await apiFetch<UserNutritionProfileResponseDto>(
     "nutrition/profile",
@@ -860,23 +853,6 @@ export async function getMonthlySummary(
 }
 
 // ==================== SHOPPING LIST ====================
-
-export async function readShoppingListCache(): Promise<ShoppingListItem[] | null> {
-  try {
-    const raw = await AsyncStorage.getItem(NUTRITION_SHOPPING_LIST_KEY);
-    if (raw == null) return null;
-    const parsed = JSON.parse(raw) as ShoppingListItem[];
-    return Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function writeShoppingListCache(
-  items: ShoppingListItem[]
-): Promise<void> {
-  await safeSetItem(NUTRITION_SHOPPING_LIST_KEY, JSON.stringify(items));
-}
 
 async function hasPendingShoppingOps(): Promise<boolean> {
   const ops = await getPendingOperations();

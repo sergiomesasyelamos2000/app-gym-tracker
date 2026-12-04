@@ -23,6 +23,7 @@ import {
 import { NutritionScreenHeader } from "../components/NutritionScreenHeader";
 import { CaughtError, getErrorMessage } from "../../../types";
 import { HealthDisclaimerCard } from "../../common/components/HealthDisclaimerCard";
+import { isOnline } from "../../../services/syncQueue";
 import * as nutritionPlansService from "../services/nutritionPlansService";
 import { NutritionStackParamList } from "./NutritionStack";
 
@@ -46,6 +47,15 @@ export default function GenerateNutritionPlanScreen({ navigation }: Props) {
   const [generating, setGenerating] = useState(false);
 
   const handleGenerate = async () => {
+    const online = await isOnline();
+    if (!online) {
+      Alert.alert(
+        "Sin conexión",
+        "Generar un plan con IA requiere conexión a internet."
+      );
+      return;
+    }
+
     setGenerating(true);
     try {
       const plan = await nutritionPlansService.generateNutritionPlan({

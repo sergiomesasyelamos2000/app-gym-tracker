@@ -11,6 +11,7 @@ import type {
   UpdateCustomMealDto,
   UpdateCustomProductDto,
   UpdateFoodEntryDto,
+  UpdateNutritionPlanDto,
   UpdateUserNutritionProfileDto,
   UserMacroGoals,
   UserNutritionProfileResponseDto,
@@ -30,7 +31,6 @@ import {
   deleteCustomProduct,
   deleteFoodEntry,
   deleteShoppingListItem,
-  readShoppingListCache,
   removeFavoriteByProductCode,
   togglePurchased,
   updateCustomMeal,
@@ -39,9 +39,17 @@ import {
   updateMacroGoals,
   updateShoppingListItem,
   updateUserProfile,
+} from "../features/nutrition/services/nutritionService";
+import {
+  activateNutritionPlan,
+  deleteNutritionPlan,
+  updateNutritionPlan,
+} from "../features/nutrition/services/nutritionPlansService";
+import {
+  readShoppingListCache,
   writeProfileCache,
   writeShoppingListCache,
-} from "../features/nutrition/services/nutritionService";
+} from "./nutritionCacheIO";
 import { rewriteNutritionLocalIdInCaches } from "./nutritionCacheRewrite";
 import {
   createRoutineFolder,
@@ -111,6 +119,9 @@ const SYNC_OP_LABELS: Record<PendingOperation["type"], string> = {
   CREATE_USER_PROFILE: "crear perfil de nutrición",
   UPDATE_USER_PROFILE: "actualizar perfil de nutrición",
   UPDATE_MACRO_GOALS: "actualizar macros",
+  UPDATE_NUTRITION_PLAN: "actualizar plan de nutrición",
+  ACTIVATE_NUTRITION_PLAN: "activar plan de nutrición",
+  DELETE_NUTRITION_PLAN: "eliminar plan de nutrición",
 };
 
 function labelForSyncOp(type: PendingOperation["type"]): string {
@@ -303,6 +314,18 @@ async function processOperation(
 
       case "UPDATE_MACRO_GOALS":
         await syncUpdateMacroGoals(operation);
+        return true;
+
+      case "UPDATE_NUTRITION_PLAN":
+        await syncUpdateNutritionPlan(operation);
+        return true;
+
+      case "ACTIVATE_NUTRITION_PLAN":
+        await syncActivateNutritionPlan(operation);
+        return true;
+
+      case "DELETE_NUTRITION_PLAN":
+        await syncDeleteNutritionPlan(operation);
         return true;
 
       default:
@@ -902,6 +925,38 @@ async function syncUpdateMacroGoals(operation: PendingOperation): Promise<void> 
   const goals = operation.payload as UserMacroGoals;
   const saved = await updateMacroGoals(goals);
   await writeProfileCache(saved);
+}
+
+async function syncUpdateNutritionPlan(
+  operation: PendingOperation
+): Promise<void> {
+  if (operation.type !== "UPDATE_NUTRITION_PLAN") {
+    throw new Error("Invalid operation type for syncUpdateNutritionPlan");
+  }
+  const payload = operation.payload as { id: string } & UpdateNutritionPlanDto;
+  const { id, ...updates } = payload;
+  await updateNutritionPlan(id, updates);
+}
+
+async function syncActivateNutritionPlan(
+  operation: PendingOperation
+): Promise<void> {
+  if (operation.type !== "ACTIVATE_NUTRITION_PLAN") {
+    throw new Error("Invalid operation type for syncActivateNutritionPlan");
+  }
+  const { id } = operation.payload as { id: string };
+  await activateNutritionPlan(id);
+}
+
+async function syncDeleteNutritionPlan(
+  operation: PendingOperation
+): Promise<void> {
+  if (operation.type !== "DELETE_NUTRITION_PLAN") {
+    throw new Error("Invalid operation type for syncDeleteNutritionPlan");
+  }
+  const { id } = operation.payload as { id: string };
+  if (id.startsWith("local_")) return;
+  await deleteNutritionPlan(id);
 }
 
 async function syncRemoveFavorite(operation: PendingOperation): Promise<void> {

@@ -30,6 +30,10 @@ import { NutritionPlanDetailSkeleton } from "../components/plans/NutritionPlanDe
 import PlanDaySection from "../components/plans/PlanDaySection";
 import * as nutritionPlansService from "../services/nutritionPlansService";
 import {
+  activateNutritionPlanOffline,
+  deleteNutritionPlanOffline,
+} from "../../../services/offlineNutritionPlansService";
+import {
   formatPlanDate,
   getPlanStatusColor,
   PLAN_STATUS_LABELS,
@@ -83,7 +87,7 @@ export default function NutritionPlanDetailScreen({ route, navigation }: Props) 
 
     setActionLoading(true);
     try {
-      const updated = await nutritionPlansService.activateNutritionPlan(plan.id);
+      const updated = await activateNutritionPlanOffline(plan.id);
       setPlan(updated);
       Alert.alert("Plan activado", "Este plan quedó marcado como activo.");
     } catch (error: CaughtError) {
@@ -110,7 +114,7 @@ export default function NutritionPlanDetailScreen({ route, navigation }: Props) 
           onPress: async () => {
             setActionLoading(true);
             try {
-              await nutritionPlansService.deleteNutritionPlan(plan.id);
+              await deleteNutritionPlanOffline(plan.id);
               navigation.goBack();
             } catch (error: CaughtError) {
               Alert.alert(

@@ -20,6 +20,18 @@ jest.mock("@react-native-community/netinfo", () => ({
   },
 }));
 
+jest.mock("../nutritionCacheIO", () => ({
+  readShoppingListCache: jest.fn(async () => {
+    const raw = mockMemory.get("@nutrition_shopping_list_v1");
+    return raw ? JSON.parse(raw) : null;
+  }),
+  writeShoppingListCache: jest.fn(async (items: unknown[]) => {
+    mockMemory.set("@nutrition_shopping_list_v1", JSON.stringify(items));
+  }),
+  readProfileCache: jest.fn(async () => null),
+  writeProfileCache: jest.fn(),
+}));
+
 jest.mock("../../features/nutrition/services/nutritionService", () => ({
   getCurrentUserId: jest.fn(() => "u1"),
   addToShoppingList: jest.fn(),
@@ -28,14 +40,6 @@ jest.mock("../../features/nutrition/services/nutritionService", () => ({
   deleteShoppingListItem: jest.fn(),
   clearPurchasedItems: jest.fn(),
   clearShoppingList: jest.fn(),
-  readShoppingListCache: jest.fn(async () => {
-    const raw = mockMemory.get("@nutrition_shopping_list_v1");
-    return raw ? JSON.parse(raw) : null;
-  }),
-  writeShoppingListCache: jest.fn(async (items: unknown[]) => {
-    mockMemory.set("@nutrition_shopping_list_v1", JSON.stringify(items));
-  }),
-  writeProfileCache: jest.fn(),
   writeDiaryDayCache: jest.fn(),
   createUserProfile: jest.fn(),
   updateUserProfile: jest.fn(),

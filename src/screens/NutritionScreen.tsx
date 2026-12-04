@@ -38,10 +38,8 @@ import {
   describePlanDaysTarget,
 } from "../features/chat/utils/appendFoodToNutritionPlan";
 import ImageModal from "../features/common/components/ImageModal";
-import {
-  getActiveNutritionPlan,
-  updateNutritionPlan,
-} from "../features/nutrition/services/nutritionPlansService";
+import { getActiveNutritionPlan } from "../features/nutrition/services/nutritionPlansService";
+import { updateNutritionPlanOffline } from "../services/offlineNutritionPlansService";
 import {
   LOW_QUERY_THRESHOLD,
   nutritionChatQuotaBadge,
@@ -502,7 +500,7 @@ export default function NutritionScreen() {
           return;
         }
 
-        await updateNutritionPlan(activePlan.id, { planData });
+        await updateNutritionPlanOffline(activePlan.id, { planData });
         Alert.alert(
           "Añadido al plan",
           `${food.name} se añadió a ${describePlanDaysTarget(food.planDays)} (${daysUpdated} día${daysUpdated === 1 ? "" : "s"}).`

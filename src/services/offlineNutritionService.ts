@@ -31,7 +31,6 @@ import {
   deleteFoodEntry as apiDeleteFoodEntry,
   deleteShoppingListItem as apiDeleteShoppingListItem,
   getCurrentUserId,
-  readShoppingListCache,
   removeFavoriteByProductCode as apiRemoveFavorite,
   togglePurchased as apiTogglePurchased,
   updateCustomMeal as apiUpdateCustomMeal,
@@ -41,9 +40,13 @@ import {
   updateShoppingListItem as apiUpdateShoppingListItem,
   updateUserProfile as apiUpdateUserProfile,
   writeDiaryDayCache,
+} from "../features/nutrition/services/nutritionService";
+import {
+  readProfileCache,
+  readShoppingListCache,
   writeProfileCache,
   writeShoppingListCache,
-} from "../features/nutrition/services/nutritionService";
+} from "./nutritionCacheIO";
 import { useNutritionStore } from "../store/useNutritionStore";
 import {
   NUTRITION_CUSTOM_MEALS_KEY,
@@ -51,7 +54,6 @@ import {
   NUTRITION_DIARY_CACHE_KEY,
   NUTRITION_FAVORITES_KEY,
   NUTRITION_PRODUCTS_FIRST_PAGE_KEY,
-  NUTRITION_PROFILE_KEY,
   NUTRITION_RECENT_PRODUCTS_KEY,
 } from "./nutritionOfflineKeys";
 import {
@@ -759,10 +761,7 @@ export async function updateUserProfileOffline(
     }
   }
 
-  const cachedProfile = await readJson<UserNutritionProfileResponseDto | null>(
-    NUTRITION_PROFILE_KEY,
-    null
-  );
+  const cachedProfile = await readProfileCache();
   const current = useNutritionStore.getState().userProfile || cachedProfile;
   if (!current) {
     throw new Error("No hay perfil de nutrición local para actualizar");
