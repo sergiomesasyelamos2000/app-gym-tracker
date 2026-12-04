@@ -255,7 +255,10 @@ export async function apiFetch<T = unknown>(
         "auth/apple/login",
         "auth/google/callback",
         "auth/forgot-password",
+        "auth/verify-password-reset",
         "auth/reset-password",
+        "auth/verify-email",
+        "auth/resend-email-verification",
         "auth/refresh",
       ];
 

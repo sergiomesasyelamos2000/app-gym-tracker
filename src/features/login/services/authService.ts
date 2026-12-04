@@ -15,10 +15,14 @@ import {
   LogoutResponseDto,
   RefreshTokenRequestDto,
   RegisterRequestDto,
+  RegisterResponseDto,
+  ResendEmailVerificationRequestDto,
+  ResendEmailVerificationResponseDto,
   ResetPasswordRequestDto,
   ResetPasswordResponseDto,
   UpdateUserProfileDto,
   UserResponseDto,
+  VerifyEmailRequestDto,
 } from "@sergiomesasyelamos2000/shared";
 import { apiFetch } from "../../../api/client";
 
@@ -46,15 +50,42 @@ export async function login(
 }
 
 /**
- * Register new user with email and password
+ * Register new user with email and password (JWT after email verification).
  */
 export async function register(
   userData: RegisterRequestDto
-): Promise<AuthResponseDto> {
-  return await apiFetch<AuthResponseDto>("auth/register", {
+): Promise<RegisterResponseDto> {
+  return await apiFetch<RegisterResponseDto>("auth/register", {
     method: "POST",
     body: JSON.stringify(userData),
   });
+}
+
+/**
+ * Confirm email OTP and receive auth tokens.
+ */
+export async function verifyEmail(
+  payload: VerifyEmailRequestDto
+): Promise<AuthResponseDto> {
+  return await apiFetch<AuthResponseDto>("auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Resend email verification OTP (anti-enumeration generic message).
+ */
+export async function resendEmailVerification(
+  payload: ResendEmailVerificationRequestDto
+): Promise<ResendEmailVerificationResponseDto> {
+  return await apiFetch<ResendEmailVerificationResponseDto>(
+    "auth/resend-email-verification",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 /**

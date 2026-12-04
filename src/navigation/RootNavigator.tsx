@@ -20,6 +20,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import AppleProfileCompletionGate from "../features/login/components/AppleProfileCompletionGate";
 import AuthScreen from "../features/login/screens/AuthScreen";
 import ForgotPasswordScreen from "../features/login/screens/ForgotPasswordScreen";
+import VerifyEmailScreen from "../features/login/screens/VerifyEmailScreen";
 import OnboardingScreen from "../features/onboarding/screens/OnboardingScreen";
 import { prefetchProductCatalog } from "../features/nutrition/services/nutritionService";
 import { prefetchExerciseCatalog } from "../services/exerciseService";
@@ -144,6 +145,11 @@ export const RootNavigator = () => {
                 headerShown: false,
               }}
             />
+            <Stack.Screen
+              name="VerifyEmail"
+              component={VerifyEmailScreen}
+              options={{ animation: "slide_from_right" }}
+            />
           </>
         ) : (
           <>
@@ -157,6 +163,11 @@ export const RootNavigator = () => {
             <Stack.Screen
               name="ForgotPassword"
               component={ForgotPasswordScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="VerifyEmail"
+              component={VerifyEmailScreen}
               options={{ animation: "slide_from_right" }}
             />
           </>

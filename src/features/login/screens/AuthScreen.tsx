@@ -5,6 +5,8 @@ import * as Google from "expo-auth-session/providers/google";
 import * as WebBrowser from "expo-web-browser";
 import {
   GoogleSignin,
+  isErrorWithCode,
+  isSuccessResponse,
   statusCodes,
 } from "@react-native-google-signin/google-signin";
 import React, { useEffect, useRef, useState } from "react";
@@ -36,6 +38,8 @@ import { ENV } from "../../../environments/environment";
 import { prefetchProductCatalog } from "../../nutrition/services/nutritionService";
 import { prefetchExerciseCatalog } from "../../../services/exerciseService";
 import { useAuthStore } from "../../../store/useAuthStore";
+import { EMAIL_NOT_VERIFIED_CODE } from "@sergiomesasyelamos2000/shared";
+import { ApiError } from "../../../api/client";
 import {
   appleLogin,
   googleLogin,
@@ -273,9 +277,17 @@ export default function AuthScreen() {
 
       // Fuerza mostrar el selector de cuentas
       await GoogleSignin.signOut();
-      await GoogleSignin.signIn();
+      const signInResult = await GoogleSignin.signIn();
+      // v16+ resolves cancel as { type: 'cancelled' } instead of throwing
+      if (!isSuccessResponse(signInResult)) {
+        return;
+      }
 
-      const { idToken } = await GoogleSignin.getTokens();
+      let idToken = signInResult.data.idToken;
+      if (!idToken) {
+        const tokens = await GoogleSignin.getTokens();
+        idToken = tokens.idToken;
+      }
       if (!idToken) throw new Error("No se obtuvo idToken de Google.");
 
       const authResponse = await googleLogin(idToken);
@@ -285,9 +297,18 @@ export default function AuthScreen() {
         prefetchProductCatalog({ force: true, pageSize: 24 }),
       ]);
       setWelcomeMessage(`Hola ${authResponse.user.name}`);
-    } catch (error: any) {
-      if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
-      Alert.alert("Error", error.message || "Error al conectar con Google");
+    } catch (error: unknown) {
+      if (
+        isErrorWithCode(error) &&
+        error.code === statusCodes.SIGN_IN_CANCELLED
+      ) {
+        return;
+      }
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Error al conectar con Google";
+      Alert.alert("Error", message);
     } finally {
       setLoadingAction("idle");
     }
@@ -444,14 +465,23 @@ export default function AuthScreen() {
 
     setLoadingAction("email");
     try {
-      const authResponse =
-        mode === "login"
-          ? await login({ email: email.trim(), password })
-          : await register({
-              email: email.trim(),
-              password,
-              name: name.trim(),
-            });
+      if (mode === "register") {
+        const registerResponse = await register({
+          email: email.trim(),
+          password,
+          name: name.trim(),
+        });
+        (navigation as any).navigate("VerifyEmail", {
+          email: registerResponse.email,
+          purpose: "register",
+        });
+        return;
+      }
+
+      const authResponse = await login({
+        email: email.trim(),
+        password,
+      });
 
       setAuth(authResponse.user, authResponse.tokens);
       void Promise.all([
@@ -460,6 +490,24 @@ export default function AuthScreen() {
       ]);
       setWelcomeMessage(`Bienvenido ${authResponse.user.name}`);
     } catch (error: CaughtError) {
+      const details =
+        error instanceof ApiError && error.details && typeof error.details === "object"
+          ? (error.details as { code?: string; email?: string })
+          : null;
+      if (
+        mode === "login" &&
+        error instanceof ApiError &&
+        error.status === 403 &&
+        details?.code === EMAIL_NOT_VERIFIED_CODE
+      ) {
+        (navigation as any).navigate("VerifyEmail", {
+          email: details.email || email.trim().toLowerCase(),
+          purpose: "login",
+          autoResend: true,
+        });
+        return;
+      }
+
       Alert.alert(
         "Error",
         getErrorMessage(error) || "Error en la autenticación"
@@ -577,12 +625,12 @@ export default function AuthScreen() {
               >
                 <View style={styles.brandContainer}>
                   <Image
-                    source={require("../../../../assets/icon.png")}
+                    source={require("../../../../assets/logo-mark.png")}
                     style={[
                       styles.brandMark,
                       isCompactHeight && styles.brandMarkCompact,
                     ]}
-                    resizeMode="cover"
+                    resizeMode="contain"
                     accessibilityIgnoresInvertColors
                   />
                   <Text
@@ -1040,16 +1088,14 @@ const styles = StyleSheet.create({
   },
   header: { gap: 16 },
   headerCompact: { gap: 10 },
-  brandContainer: { flexDirection: "row", alignItems: "center", gap: 10 },
+  brandContainer: { flexDirection: "row", alignItems: "center", gap: 8 },
   brandMark: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
   },
   brandMarkCompact: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
+    width: 36,
+    height: 36,
   },
   brandName: { fontSize: 28, fontWeight: "800", letterSpacing: -1 },
   brandNameCompact: { fontSize: 24 },

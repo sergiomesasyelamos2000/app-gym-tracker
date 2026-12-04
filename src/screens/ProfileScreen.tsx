@@ -405,10 +405,29 @@ export default function ProfileScreen() {
 
       updateUser(updatedUser);
       setIsEditModalVisible(false);
-      Alert.alert(
-        "Perfil actualizado",
-        "Tus datos se han guardado correctamente."
-      );
+
+      if (updatedUser.pendingEmail) {
+        Alert.alert(
+          "Verifica tu nuevo email",
+          `Te hemos enviado un código a ${updatedUser.pendingEmail}.`,
+          [
+            {
+              text: "Introducir código",
+              onPress: () =>
+                (navigation as any).navigate("VerifyEmail", {
+                  email: updatedUser.pendingEmail,
+                  purpose: "email_change",
+                }),
+            },
+            { text: "Más tarde", style: "cancel" },
+          ]
+        );
+      } else {
+        Alert.alert(
+          "Perfil actualizado",
+          "Tus datos se han guardado correctamente."
+        );
+      }
     } catch (error) {
       console.error("Error updating profile:", error);
       Alert.alert(
@@ -624,6 +643,27 @@ export default function ProfileScreen() {
           <Text style={[styles.userEmail, { color: theme.textSecondary }]}>
             {user.email}
           </Text>
+          {user.pendingEmail ? (
+            <TouchableOpacity
+              onPress={() =>
+                (navigation as any).navigate("VerifyEmail", {
+                  email: user.pendingEmail,
+                  purpose: "email_change",
+                })
+              }
+            >
+              <Text
+                style={{
+                  color: theme.warning || theme.primary,
+                  marginTop: 6,
+                  fontSize: 13,
+                  fontWeight: "600",
+                }}
+              >
+                Pendiente de verificar: {user.pendingEmail}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
           {user.email?.toLowerCase().endsWith("@privaterelay.appleid.com") ? (
             <Text
               style={[styles.userEmailHint, { color: theme.textTertiary }]}
