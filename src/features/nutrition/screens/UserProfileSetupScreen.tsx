@@ -38,7 +38,7 @@ import {
   getEstimatedTimeToGoal,
   getRecommendedWeightChangeRange,
 } from "../../../utils/macroCalculator";
-import { createUserProfile } from "../services/nutritionService";
+import { createUserProfileOffline } from "../../../services/offlineNutritionService";
 import {
   finishNutritionProfileSetup,
   leaveToPreviousScreen,
@@ -205,7 +205,7 @@ export default function UserProfileSetupScreen({ navigation, route }: Props) {
       };
 
       // Save to backend
-      const savedProfile = await createUserProfile(profile);
+      const savedProfile = await createUserProfileOffline(profile);
 
       // Save to local store
       setUserProfile(savedProfile);

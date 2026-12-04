@@ -3,6 +3,8 @@ import {
   NUTRITION_DIARY_CACHE_KEY,
   NUTRITION_FAVORITES_KEY,
   NUTRITION_OFFLINE_EXACT_KEYS,
+  NUTRITION_PROFILE_KEY,
+  NUTRITION_SHOPPING_LIST_KEY,
 } from "../nutritionOfflineKeys";
 import { clearNutritionOfflineData } from "../clearNutritionOfflineData";
 import { useNutritionStore } from "../../store/useNutritionStore";
@@ -56,6 +58,8 @@ describe("clearNutritionOfflineData", () => {
   it("removes nutrition keys and strips only nutrition queue ops", async () => {
     memory.set(NUTRITION_DIARY_CACHE_KEY, JSON.stringify({}));
     memory.set(NUTRITION_FAVORITES_KEY, "[]");
+    memory.set(NUTRITION_SHOPPING_LIST_KEY, "[]");
+    memory.set(NUTRITION_PROFILE_KEY, JSON.stringify({ id: "p1" }));
     memory.set("@routines_cache", "[]");
     memory.set(
       SYNC_QUEUE_KEY,

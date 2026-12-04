@@ -8,9 +8,13 @@ import type {
   RoutineLayoutRequestDto,
   RoutineRequestDto,
   RoutineSessionEntity,
+  ShoppingListItem,
   UpdateCustomMealDto,
   UpdateCustomProductDto,
   UpdateFoodEntryDto,
+  UpdateUserNutritionProfileDto,
+  UserMacroGoals,
+  UserNutritionProfileResponseDto,
 } from "@sergiomesasyelamos2000/shared";
 
 export const SYNC_QUEUE_KEY = "@sync_queue";
@@ -37,7 +41,16 @@ export type SyncOperationType =
   | "UPDATE_CUSTOM_MEAL"
   | "DELETE_CUSTOM_MEAL"
   | "ADD_FAVORITE"
-  | "REMOVE_FAVORITE";
+  | "REMOVE_FAVORITE"
+  | "CREATE_SHOPPING_ITEM"
+  | "UPDATE_SHOPPING_ITEM"
+  | "DELETE_SHOPPING_ITEM"
+  | "TOGGLE_SHOPPING_PURCHASED"
+  | "CLEAR_SHOPPING_PURCHASED"
+  | "CLEAR_SHOPPING_ALL"
+  | "CREATE_USER_PROFILE"
+  | "UPDATE_USER_PROFILE"
+  | "UPDATE_MACRO_GOALS";
 
 export const NUTRITION_SYNC_OPERATION_TYPES: readonly SyncOperationType[] = [
   "CREATE_FOOD_ENTRY",
@@ -51,6 +64,15 @@ export const NUTRITION_SYNC_OPERATION_TYPES: readonly SyncOperationType[] = [
   "DELETE_CUSTOM_MEAL",
   "ADD_FAVORITE",
   "REMOVE_FAVORITE",
+  "CREATE_SHOPPING_ITEM",
+  "UPDATE_SHOPPING_ITEM",
+  "DELETE_SHOPPING_ITEM",
+  "TOGGLE_SHOPPING_PURCHASED",
+  "CLEAR_SHOPPING_PURCHASED",
+  "CLEAR_SHOPPING_ALL",
+  "CREATE_USER_PROFILE",
+  "UPDATE_USER_PROFILE",
+  "UPDATE_MACRO_GOALS",
 ] as const;
 
 export const ROUTINE_SYNC_OPERATION_TYPES: readonly SyncOperationType[] = [
@@ -115,7 +137,35 @@ export type OperationPayload =
         createdAt?: string | Date;
       };
     }
-  | { type: "REMOVE_FAVORITE"; data: { productCode: string } };
+  | { type: "REMOVE_FAVORITE"; data: { productCode: string } }
+  | {
+      type: "CREATE_SHOPPING_ITEM";
+      data: Omit<ShoppingListItem, "id" | "createdAt" | "purchased"> & {
+        id?: string;
+        purchased?: boolean;
+        createdAt?: string | Date;
+      };
+    }
+  | {
+      type: "UPDATE_SHOPPING_ITEM";
+      data: { id: string } & Partial<ShoppingListItem>;
+    }
+  | { type: "DELETE_SHOPPING_ITEM"; data: { id: string } }
+  | { type: "TOGGLE_SHOPPING_PURCHASED"; data: { id: string } }
+  | { type: "CLEAR_SHOPPING_PURCHASED"; data: Record<string, never> }
+  | { type: "CLEAR_SHOPPING_ALL"; data: Record<string, never> }
+  | {
+      type: "CREATE_USER_PROFILE";
+      data: Omit<
+        UserNutritionProfileResponseDto,
+        "id" | "createdAt" | "updatedAt" | "userId"
+      > & { userId?: string; id?: string };
+    }
+  | {
+      type: "UPDATE_USER_PROFILE";
+      data: UpdateUserNutritionProfileDto;
+    }
+  | { type: "UPDATE_MACRO_GOALS"; data: UserMacroGoals };
 
 export type PendingOperation = {
   [K in SyncOperationType]: {
@@ -180,6 +230,34 @@ export async function addToSyncQueue<T extends SyncOperationType>(
             (op.payload as { id: string }).id === routineId
           )
       );
+    }
+
+    if (type === "UPDATE_SHOPPING_ITEM" || type === "TOGGLE_SHOPPING_PURCHASED") {
+      const itemId = (payload as { id: string }).id;
+      queue = queue.filter(
+        (op) =>
+          !(
+            (op.type === "UPDATE_SHOPPING_ITEM" ||
+              op.type === "TOGGLE_SHOPPING_PURCHASED") &&
+            (op.payload as { id: string }).id === itemId
+          )
+      );
+    }
+
+    if (type === "UPDATE_USER_PROFILE") {
+      queue = queue.filter((op) => op.type !== "UPDATE_USER_PROFILE");
+    }
+
+    if (type === "UPDATE_MACRO_GOALS") {
+      queue = queue.filter((op) => op.type !== "UPDATE_MACRO_GOALS");
+    }
+
+    if (type === "CLEAR_SHOPPING_PURCHASED") {
+      queue = queue.filter((op) => op.type !== "CLEAR_SHOPPING_PURCHASED");
+    }
+
+    if (type === "CLEAR_SHOPPING_ALL") {
+      queue = queue.filter((op) => op.type !== "CLEAR_SHOPPING_ALL");
     }
 
     queue.push(operation);

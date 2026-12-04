@@ -7,25 +7,42 @@ import type {
   RoutineRequestDto,
   RoutineResponseDto,
   RoutineSessionEntity,
+  ShoppingListItem,
   UpdateCustomMealDto,
   UpdateCustomProductDto,
   UpdateFoodEntryDto,
+  UpdateUserNutritionProfileDto,
+  UserMacroGoals,
+  UserNutritionProfileResponseDto,
 } from "@sergiomesasyelamos2000/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
 import {
   addFavorite,
   addFoodEntry,
+  addToShoppingList,
+  clearPurchasedItems,
+  clearShoppingList,
   createCustomMeal,
   createCustomProduct,
+  createUserProfile,
   deleteCustomMeal,
   deleteCustomProduct,
   deleteFoodEntry,
+  deleteShoppingListItem,
+  readShoppingListCache,
   removeFavoriteByProductCode,
+  togglePurchased,
   updateCustomMeal,
   updateCustomProduct,
   updateFoodEntry,
+  updateMacroGoals,
+  updateShoppingListItem,
+  updateUserProfile,
+  writeProfileCache,
+  writeShoppingListCache,
 } from "../features/nutrition/services/nutritionService";
+import { rewriteNutritionLocalIdInCaches } from "./nutritionCacheRewrite";
 import {
   createRoutineFolder,
   deleteRoutine,
@@ -85,6 +102,15 @@ const SYNC_OP_LABELS: Record<PendingOperation["type"], string> = {
   DELETE_CUSTOM_MEAL: "eliminar comida",
   ADD_FAVORITE: "añadir favorito",
   REMOVE_FAVORITE: "quitar favorito",
+  CREATE_SHOPPING_ITEM: "añadir a la lista de compra",
+  UPDATE_SHOPPING_ITEM: "actualizar lista de compra",
+  DELETE_SHOPPING_ITEM: "eliminar de la lista de compra",
+  TOGGLE_SHOPPING_PURCHASED: "marcar comprado",
+  CLEAR_SHOPPING_PURCHASED: "limpiar comprados",
+  CLEAR_SHOPPING_ALL: "vaciar lista de compra",
+  CREATE_USER_PROFILE: "crear perfil de nutrición",
+  UPDATE_USER_PROFILE: "actualizar perfil de nutrición",
+  UPDATE_MACRO_GOALS: "actualizar macros",
 };
 
 function labelForSyncOp(type: PendingOperation["type"]): string {
@@ -241,6 +267,42 @@ async function processOperation(
 
       case "REMOVE_FAVORITE":
         await syncRemoveFavorite(operation);
+        return true;
+
+      case "CREATE_SHOPPING_ITEM":
+        await syncCreateShoppingItem(operation);
+        return true;
+
+      case "UPDATE_SHOPPING_ITEM":
+        await syncUpdateShoppingItem(operation);
+        return true;
+
+      case "DELETE_SHOPPING_ITEM":
+        await syncDeleteShoppingItem(operation);
+        return true;
+
+      case "TOGGLE_SHOPPING_PURCHASED":
+        await syncToggleShoppingPurchased(operation);
+        return true;
+
+      case "CLEAR_SHOPPING_PURCHASED":
+        await syncClearShoppingPurchased(operation);
+        return true;
+
+      case "CLEAR_SHOPPING_ALL":
+        await syncClearShoppingAll(operation);
+        return true;
+
+      case "CREATE_USER_PROFILE":
+        await syncCreateUserProfile(operation);
+        return true;
+
+      case "UPDATE_USER_PROFILE":
+        await syncUpdateUserProfile(operation);
+        return true;
+
+      case "UPDATE_MACRO_GOALS":
+        await syncUpdateMacroGoals(operation);
         return true;
 
       default:
@@ -621,6 +683,7 @@ async function syncCreateFoodEntry(operation: PendingOperation): Promise<void> {
   const saved = await addFoodEntry(body);
   if (localId?.startsWith("local_")) {
     await updateNutritionLocalId(localId, saved.id);
+    await rewriteNutritionLocalIdInCaches(localId, saved.id);
     await rewritePendingNutritionEntityIds(localId, saved.id);
   }
 }
@@ -660,6 +723,7 @@ async function syncCreateCustomProduct(
   const saved = await createCustomProduct(body);
   if (localId?.startsWith("local_")) {
     await updateNutritionLocalId(localId, saved.id);
+    await rewriteNutritionLocalIdInCaches(localId, saved.id);
     await rewritePendingNutritionEntityIds(localId, saved.id);
   }
 }
@@ -698,6 +762,7 @@ async function syncCreateCustomMeal(operation: PendingOperation): Promise<void> 
   const saved = await createCustomMeal(body);
   if (localId?.startsWith("local_")) {
     await updateNutritionLocalId(localId, saved.id);
+    await rewriteNutritionLocalIdInCaches(localId, saved.id);
     await rewritePendingNutritionEntityIds(localId, saved.id);
   }
 }
@@ -735,7 +800,108 @@ async function syncAddFavorite(operation: PendingOperation): Promise<void> {
   const saved = await addFavorite(body);
   if (localId?.startsWith("local_")) {
     await updateNutritionLocalId(localId, saved.id);
+    await rewriteNutritionLocalIdInCaches(localId, saved.id);
   }
+}
+
+async function syncCreateShoppingItem(operation: PendingOperation): Promise<void> {
+  if (operation.type !== "CREATE_SHOPPING_ITEM") {
+    throw new Error("Invalid operation type for syncCreateShoppingItem");
+  }
+  const item = operation.payload as Omit<
+    ShoppingListItem,
+    "id" | "createdAt" | "purchased"
+  > & { id?: string; purchased?: boolean; createdAt?: string | Date };
+  const localId = item.id;
+  const { id: _omit, purchased: _p, createdAt: _c, ...body } = item;
+  const saved = await addToShoppingList(body);
+  if (localId?.startsWith("local_")) {
+    await updateNutritionLocalId(localId, saved.id);
+    await rewriteNutritionLocalIdInCaches(localId, saved.id);
+    await rewritePendingNutritionEntityIds(localId, saved.id);
+  }
+}
+
+async function syncUpdateShoppingItem(operation: PendingOperation): Promise<void> {
+  if (operation.type !== "UPDATE_SHOPPING_ITEM") {
+    throw new Error("Invalid operation type for syncUpdateShoppingItem");
+  }
+  const payload = operation.payload as { id: string } & Partial<ShoppingListItem>;
+  const realId = (await getNutritionServerId(payload.id)) ?? payload.id;
+  const { id: _omit, ...updates } = payload;
+  await updateShoppingListItem(realId, updates);
+}
+
+async function syncDeleteShoppingItem(operation: PendingOperation): Promise<void> {
+  if (operation.type !== "DELETE_SHOPPING_ITEM") {
+    throw new Error("Invalid operation type for syncDeleteShoppingItem");
+  }
+  const { id } = operation.payload as { id: string };
+  const realId = (await getNutritionServerId(id)) ?? id;
+  if (realId.startsWith("local_")) return;
+  await deleteShoppingListItem(realId);
+}
+
+async function syncToggleShoppingPurchased(
+  operation: PendingOperation
+): Promise<void> {
+  if (operation.type !== "TOGGLE_SHOPPING_PURCHASED") {
+    throw new Error("Invalid operation type for syncToggleShoppingPurchased");
+  }
+  const { id } = operation.payload as { id: string };
+  const realId = (await getNutritionServerId(id)) ?? id;
+  if (realId.startsWith("local_")) return;
+  await togglePurchased(realId);
+}
+
+async function syncClearShoppingPurchased(
+  operation: PendingOperation
+): Promise<void> {
+  if (operation.type !== "CLEAR_SHOPPING_PURCHASED") {
+    throw new Error("Invalid operation type for syncClearShoppingPurchased");
+  }
+  await clearPurchasedItems();
+  const list = (await readShoppingListCache()) ?? [];
+  await writeShoppingListCache(list.filter((item) => !item.purchased));
+}
+
+async function syncClearShoppingAll(operation: PendingOperation): Promise<void> {
+  if (operation.type !== "CLEAR_SHOPPING_ALL") {
+    throw new Error("Invalid operation type for syncClearShoppingAll");
+  }
+  await clearShoppingList();
+  await writeShoppingListCache([]);
+}
+
+async function syncCreateUserProfile(operation: PendingOperation): Promise<void> {
+  if (operation.type !== "CREATE_USER_PROFILE") {
+    throw new Error("Invalid operation type for syncCreateUserProfile");
+  }
+  const payload = operation.payload as Omit<
+    UserNutritionProfileResponseDto,
+    "id" | "createdAt" | "updatedAt" | "userId"
+  > & { userId?: string; id?: string };
+  const { id: _omit, ...body } = payload;
+  const saved = await createUserProfile(body);
+  await writeProfileCache(saved);
+}
+
+async function syncUpdateUserProfile(operation: PendingOperation): Promise<void> {
+  if (operation.type !== "UPDATE_USER_PROFILE") {
+    throw new Error("Invalid operation type for syncUpdateUserProfile");
+  }
+  const updates = operation.payload as UpdateUserNutritionProfileDto;
+  const saved = await updateUserProfile(updates);
+  await writeProfileCache(saved);
+}
+
+async function syncUpdateMacroGoals(operation: PendingOperation): Promise<void> {
+  if (operation.type !== "UPDATE_MACRO_GOALS") {
+    throw new Error("Invalid operation type for syncUpdateMacroGoals");
+  }
+  const goals = operation.payload as UserMacroGoals;
+  const saved = await updateMacroGoals(goals);
+  await writeProfileCache(saved);
 }
 
 async function syncRemoveFavorite(operation: PendingOperation): Promise<void> {
@@ -793,7 +959,10 @@ async function rewritePendingNutritionEntityIds(
           op.type === "UPDATE_CUSTOM_PRODUCT" ||
           op.type === "DELETE_CUSTOM_PRODUCT" ||
           op.type === "UPDATE_CUSTOM_MEAL" ||
-          op.type === "DELETE_CUSTOM_MEAL") &&
+          op.type === "DELETE_CUSTOM_MEAL" ||
+          op.type === "UPDATE_SHOPPING_ITEM" ||
+          op.type === "DELETE_SHOPPING_ITEM" ||
+          op.type === "TOGGLE_SHOPPING_PURCHASED") &&
         "id" in op.payload &&
         op.payload.id === localId
       ) {

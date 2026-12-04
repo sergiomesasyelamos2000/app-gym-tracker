@@ -8,25 +8,41 @@ import type {
   FavoriteProductResponseDto,
   FoodEntryResponseDto,
   MappedProduct,
+  ShoppingListItem,
   UpdateCustomMealDto,
   UpdateCustomProductDto,
   UpdateFoodEntryDto,
+  UpdateUserNutritionProfileDto,
+  UserMacroGoals,
+  UserNutritionProfileResponseDto,
 } from "@sergiomesasyelamos2000/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   addFavorite as apiAddFavorite,
   addFoodEntry as apiAddFoodEntry,
+  addToShoppingList as apiAddToShoppingList,
+  clearPurchasedItems as apiClearPurchasedItems,
+  clearShoppingList as apiClearShoppingList,
   createCustomMeal as apiCreateCustomMeal,
   createCustomProduct as apiCreateCustomProduct,
+  createUserProfile as apiCreateUserProfile,
   deleteCustomMeal as apiDeleteCustomMeal,
   deleteCustomProduct as apiDeleteCustomProduct,
   deleteFoodEntry as apiDeleteFoodEntry,
+  deleteShoppingListItem as apiDeleteShoppingListItem,
   getCurrentUserId,
+  readShoppingListCache,
   removeFavoriteByProductCode as apiRemoveFavorite,
+  togglePurchased as apiTogglePurchased,
   updateCustomMeal as apiUpdateCustomMeal,
   updateCustomProduct as apiUpdateCustomProduct,
   updateFoodEntry as apiUpdateFoodEntry,
+  updateMacroGoals as apiUpdateMacroGoals,
+  updateShoppingListItem as apiUpdateShoppingListItem,
+  updateUserProfile as apiUpdateUserProfile,
   writeDiaryDayCache,
+  writeProfileCache,
+  writeShoppingListCache,
 } from "../features/nutrition/services/nutritionService";
 import { useNutritionStore } from "../store/useNutritionStore";
 import {
@@ -35,6 +51,7 @@ import {
   NUTRITION_DIARY_CACHE_KEY,
   NUTRITION_FAVORITES_KEY,
   NUTRITION_PRODUCTS_FIRST_PAGE_KEY,
+  NUTRITION_PROFILE_KEY,
   NUTRITION_RECENT_PRODUCTS_KEY,
 } from "./nutritionOfflineKeys";
 import {
@@ -690,4 +707,349 @@ export async function rememberRecentProduct(
 ): Promise<void> {
   if (!product?.code) return;
   await touchRecentProduct(product);
+}
+
+// ==================== PROFILE ====================
+
+export async function createUserProfileOffline(
+  profile: Omit<
+    UserNutritionProfileResponseDto,
+    "id" | "createdAt" | "updatedAt" | "userId"
+  > & { userId?: string; id?: string }
+): Promise<UserNutritionProfileResponseDto> {
+  const online = await isOnline();
+  if (online) {
+    try {
+      const saved = await apiCreateUserProfile(profile);
+      await writeProfileCache(saved);
+      kickSync();
+      return saved;
+    } catch {
+      // fall through
+    }
+  }
+
+  const userId = profile.userId || getCurrentUserId();
+  const now = new Date().toISOString();
+  const local: UserNutritionProfileResponseDto = {
+    ...profile,
+    userId,
+    id: profile.id ?? `local_profile_${Date.now()}`,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await writeProfileCache(local);
+  await addToSyncQueue("CREATE_USER_PROFILE", { ...profile, userId, id: local.id });
+  kickSync();
+  return local;
+}
+
+export async function updateUserProfileOffline(
+  updates: UpdateUserNutritionProfileDto
+): Promise<UserNutritionProfileResponseDto> {
+  const online = await isOnline();
+  if (online) {
+    try {
+      const saved = await apiUpdateUserProfile(updates);
+      await writeProfileCache(saved);
+      kickSync();
+      return saved;
+    } catch {
+      // fall through
+    }
+  }
+
+  const cachedProfile = await readJson<UserNutritionProfileResponseDto | null>(
+    NUTRITION_PROFILE_KEY,
+    null
+  );
+  const current = useNutritionStore.getState().userProfile || cachedProfile;
+  if (!current) {
+    throw new Error("No hay perfil de nutrición local para actualizar");
+  }
+
+  const merged: UserNutritionProfileResponseDto = {
+    ...current,
+    anthropometrics: {
+      ...current.anthropometrics,
+      ...(updates.anthropometrics ?? {}),
+    },
+    goals: {
+      ...current.goals,
+      ...(updates.goals ?? {}),
+    },
+    macroGoals: {
+      ...current.macroGoals,
+      ...(updates.macroGoals ?? {}),
+    },
+    preferences: {
+      ...current.preferences,
+      ...(updates.preferences ?? {}),
+    },
+    updatedAt: new Date().toISOString(),
+  };
+  await writeProfileCache(merged);
+
+  // Prefer folding into pending CREATE if first setup has not synced yet.
+  if (String(current.id).startsWith("local_")) {
+    await filterSyncQueue((op) => op.type !== "CREATE_USER_PROFILE");
+    await addToSyncQueue("CREATE_USER_PROFILE", {
+      anthropometrics: merged.anthropometrics,
+      goals: merged.goals,
+      macroGoals: merged.macroGoals,
+      preferences: merged.preferences,
+      userId: merged.userId,
+      id: merged.id,
+    });
+  } else {
+    await addToSyncQueue("UPDATE_USER_PROFILE", updates);
+  }
+  kickSync();
+  return merged;
+}
+
+export async function updateMacroGoalsOffline(
+  goals: UserMacroGoals
+): Promise<UserNutritionProfileResponseDto> {
+  const online = await isOnline();
+  if (online) {
+    try {
+      const saved = await apiUpdateMacroGoals(goals);
+      await writeProfileCache(saved);
+      kickSync();
+      return saved;
+    } catch {
+      // fall through
+    }
+  }
+
+  return updateUserProfileOffline({ macroGoals: goals });
+}
+
+// ==================== SHOPPING LIST ====================
+
+async function ensureShoppingList(): Promise<ShoppingListItem[]> {
+  const cached = await readShoppingListCache();
+  return cached ?? [];
+}
+
+export async function addShoppingItemOffline(
+  item: Omit<ShoppingListItem, "id" | "createdAt" | "purchased" | "userId"> & {
+    userId?: string;
+  }
+): Promise<ShoppingListItem> {
+  const online = await isOnline();
+  if (online) {
+    try {
+      const saved = await apiAddToShoppingList(item);
+      const list = await ensureShoppingList();
+      await writeShoppingListCache([
+        saved,
+        ...list.filter((x) => x.id !== saved.id),
+      ]);
+      kickSync();
+      return saved;
+    } catch {
+      // fall through
+    }
+  }
+
+  const userId = item.userId || getCurrentUserId();
+  const local: ShoppingListItem = {
+    ...item,
+    userId,
+    id: `local_${Date.now()}`,
+    purchased: false,
+    createdAt: new Date().toISOString(),
+  };
+  const list = await ensureShoppingList();
+  await writeShoppingListCache([local, ...list]);
+  await addToSyncQueue("CREATE_SHOPPING_ITEM", {
+    ...item,
+    userId,
+    id: local.id,
+    purchased: false,
+    createdAt: local.createdAt,
+  });
+  kickSync();
+  return local;
+}
+
+export async function updateShoppingItemOffline(
+  itemId: string,
+  updates: Partial<ShoppingListItem>
+): Promise<ShoppingListItem> {
+  const online = await isOnline();
+  if (online && !itemId.startsWith("local_")) {
+    try {
+      const saved = await apiUpdateShoppingListItem(itemId, updates);
+      const list = await ensureShoppingList();
+      await writeShoppingListCache(
+        list.map((x) => (x.id === itemId ? saved : x))
+      );
+      kickSync();
+      return saved;
+    } catch {
+      // fall through
+    }
+  }
+
+  const list = await ensureShoppingList();
+  const idx = list.findIndex((x) => x.id === itemId);
+  if (idx < 0) throw new Error(`Shopping item ${itemId} not found locally`);
+  const updated = { ...list[idx], ...updates, id: itemId };
+  const next = list.map((x, i) => (i === idx ? updated : x));
+  await writeShoppingListCache(next);
+
+  if (itemId.startsWith("local_")) {
+    await filterSyncQueue((op) => {
+      if (op.type !== "CREATE_SHOPPING_ITEM") return true;
+      return (op.payload as { id?: string }).id !== itemId;
+    });
+    await addToSyncQueue("CREATE_SHOPPING_ITEM", {
+      ...(updated as ShoppingListItem),
+      id: itemId,
+    });
+  } else {
+    await addToSyncQueue("UPDATE_SHOPPING_ITEM", { id: itemId, ...updates });
+  }
+  kickSync();
+  return updated;
+}
+
+export async function toggleShoppingPurchasedOffline(
+  itemId: string
+): Promise<ShoppingListItem> {
+  const online = await isOnline();
+  if (online && !itemId.startsWith("local_")) {
+    try {
+      const saved = await apiTogglePurchased(itemId);
+      const list = await ensureShoppingList();
+      await writeShoppingListCache(
+        list.map((x) => (x.id === itemId ? saved : x))
+      );
+      kickSync();
+      return saved;
+    } catch {
+      // fall through
+    }
+  }
+
+  const list = await ensureShoppingList();
+  const idx = list.findIndex((x) => x.id === itemId);
+  if (idx < 0) throw new Error(`Shopping item ${itemId} not found locally`);
+  const updated = { ...list[idx], purchased: !list[idx].purchased };
+  await writeShoppingListCache(
+    list.map((x, i) => (i === idx ? updated : x))
+  );
+
+  if (itemId.startsWith("local_")) {
+    await filterSyncQueue((op) => {
+      if (op.type !== "CREATE_SHOPPING_ITEM") return true;
+      return (op.payload as { id?: string }).id !== itemId;
+    });
+    await addToSyncQueue("CREATE_SHOPPING_ITEM", {
+      ...(updated as ShoppingListItem),
+      id: itemId,
+    });
+  } else {
+    await addToSyncQueue("TOGGLE_SHOPPING_PURCHASED", { id: itemId });
+  }
+  kickSync();
+  return updated;
+}
+
+export async function deleteShoppingItemOffline(itemId: string): Promise<void> {
+  const online = await isOnline();
+  if (online && !itemId.startsWith("local_")) {
+    try {
+      await apiDeleteShoppingListItem(itemId);
+      const list = await ensureShoppingList();
+      await writeShoppingListCache(list.filter((x) => x.id !== itemId));
+      kickSync();
+      return;
+    } catch {
+      // fall through
+    }
+  }
+
+  const list = await ensureShoppingList();
+  await writeShoppingListCache(list.filter((x) => x.id !== itemId));
+
+  if (itemId.startsWith("local_")) {
+    await filterSyncQueue((op) => {
+      if (
+        op.type === "CREATE_SHOPPING_ITEM" ||
+        op.type === "UPDATE_SHOPPING_ITEM" ||
+        op.type === "DELETE_SHOPPING_ITEM" ||
+        op.type === "TOGGLE_SHOPPING_PURCHASED"
+      ) {
+        return (op.payload as { id?: string }).id !== itemId;
+      }
+      return true;
+    });
+  } else {
+    await addToSyncQueue("DELETE_SHOPPING_ITEM", { id: itemId });
+  }
+  kickSync();
+}
+
+export async function clearPurchasedShoppingOffline(): Promise<number> {
+  const online = await isOnline();
+  if (online) {
+    try {
+      const removed = await apiClearPurchasedItems();
+      const list = await ensureShoppingList();
+      await writeShoppingListCache(list.filter((x) => !x.purchased));
+      kickSync();
+      return removed;
+    } catch {
+      // fall through
+    }
+  }
+
+  const list = await ensureShoppingList();
+  const next = list.filter((x) => !x.purchased);
+  const removed = list.length - next.length;
+  await writeShoppingListCache(next);
+  // Drop pending creates for purchased local items that are now cleared.
+  await filterSyncQueue((op) => {
+    if (op.type !== "CREATE_SHOPPING_ITEM") return true;
+    const payload = op.payload as { id?: string; purchased?: boolean };
+    return !(payload.purchased && String(payload.id || "").startsWith("local_"));
+  });
+  await addToSyncQueue("CLEAR_SHOPPING_PURCHASED", {});
+  kickSync();
+  return removed;
+}
+
+export async function clearAllShoppingOffline(): Promise<void> {
+  const online = await isOnline();
+  if (online) {
+    try {
+      await apiClearShoppingList();
+      await writeShoppingListCache([]);
+      kickSync();
+      return;
+    } catch {
+      // fall through
+    }
+  }
+
+  await writeShoppingListCache([]);
+  await filterSyncQueue((op) => {
+    if (
+      op.type === "CREATE_SHOPPING_ITEM" ||
+      op.type === "UPDATE_SHOPPING_ITEM" ||
+      op.type === "DELETE_SHOPPING_ITEM" ||
+      op.type === "TOGGLE_SHOPPING_PURCHASED" ||
+      op.type === "CLEAR_SHOPPING_PURCHASED" ||
+      op.type === "CLEAR_SHOPPING_ALL"
+    ) {
+      return false;
+    }
+    return true;
+  });
+  await addToSyncQueue("CLEAR_SHOPPING_ALL", {});
+  kickSync();
 }

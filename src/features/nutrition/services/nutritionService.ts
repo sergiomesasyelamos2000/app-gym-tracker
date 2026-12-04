@@ -24,9 +24,13 @@ import {
   NUTRITION_FAVORITES_KEY,
   NUTRITION_PRODUCTS_FIRST_PAGE_KEY,
   NUTRITION_PRODUCTS_FIRST_PAGE_SYNC_KEY,
+  NUTRITION_PROFILE_KEY,
+  NUTRITION_SHOPPING_LIST_KEY,
 } from "../../../services/nutritionOfflineKeys";
 import { useAuthStore } from "../../../store/useAuthStore";
+import { useNutritionStore } from "../../../store/useNutritionStore";
 import type { CaughtError } from "../../../types";
+import { getPendingOperations } from "../../../services/syncQueue";
 
 export interface AIUsageResponseDto {
   isPremium: boolean;
@@ -588,13 +592,56 @@ export async function getProductDetail(code: string): Promise<Product> {
   });
 }
 
-// User Profile Management
+async function readProfileCache(): Promise<UserNutritionProfileResponseDto | null> {
+  try {
+    const raw = await AsyncStorage.getItem(NUTRITION_PROFILE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as UserNutritionProfileResponseDto;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeProfileCache(
+  profile: UserNutritionProfileResponseDto
+): Promise<void> {
+  await safeSetItem(NUTRITION_PROFILE_KEY, JSON.stringify(profile));
+  useNutritionStore.getState().setUserProfile(profile);
+}
+
+async function fetchAndCacheUserProfile(): Promise<UserNutritionProfileResponseDto> {
+  const profile = await apiFetch<UserNutritionProfileResponseDto>(
+    "nutrition/profile",
+    { method: "GET" }
+  );
+  await writeProfileCache(profile);
+  return profile;
+}
+
+// User Profile Management — local-first
 export async function getUserProfile(
   _userId?: string,
 ): Promise<UserNutritionProfileResponseDto> {
-  return apiFetch<UserNutritionProfileResponseDto>("nutrition/profile", {
-    method: "GET",
-  });
+  const cached = await readProfileCache();
+  const networkPromise = fetchAndCacheUserProfile().catch(
+    (error: CaughtError) => {
+      console.warn("[NutritionService] Profile refresh failed:", error);
+      return null;
+    }
+  );
+
+  if (cached) {
+    void networkPromise;
+    return cached;
+  }
+
+  const fresh = await networkPromise;
+  if (fresh) return fresh;
+
+  const storeProfile = useNutritionStore.getState().userProfile;
+  if (storeProfile) return storeProfile;
+
+  throw new Error("No se pudo cargar el perfil de nutrición");
 }
 
 export async function createUserProfile(
@@ -670,9 +717,54 @@ export async function addFoodEntry(
   });
 }
 
+function emptyDiaryTotals(): DailyNutritionSummary["totals"] {
+  return {
+    calories: 0,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+    sugar: 0,
+    fiber: 0,
+    sodium: 0,
+  };
+}
+
+function syntheticEmptyDiaryDay(date: string): DailyNutritionSummary {
+  const profile = useNutritionStore.getState().userProfile;
+  return {
+    date,
+    entries: [],
+    totals: emptyDiaryTotals(),
+    goals: {
+      dailyCalories: profile?.macroGoals?.dailyCalories ?? 0,
+      protein: profile?.macroGoals?.protein ?? 0,
+      carbs: profile?.macroGoals?.carbs ?? 0,
+      fat: profile?.macroGoals?.fat ?? 0,
+    },
+    hasProfile: useNutritionStore.getState().hasProfile || !!profile,
+  };
+}
+
+async function hasPendingDiaryOpsForDate(date: string): Promise<boolean> {
+  const ops = await getPendingOperations();
+  const cache = await readDiaryCache();
+  const dayEntryIds = new Set(
+    (cache?.[date]?.entries ?? []).map((entry) => entry.id)
+  );
+  return ops.some((op) => {
+    if (op.type === "CREATE_FOOD_ENTRY") {
+      return (op.payload as { date?: string }).date === date;
+    }
+    if (op.type === "UPDATE_FOOD_ENTRY" || op.type === "DELETE_FOOD_ENTRY") {
+      return dayEntryIds.has((op.payload as { id: string }).id);
+    }
+    return false;
+  });
+}
+
 /**
  * Offline-first diary day: return local snapshot immediately when present;
- * refresh from network in the background. First visit for a date awaits network.
+ * refresh from network in the background. Unvisited day offline → empty day.
  */
 export async function getDailyEntries(
   userId: string,
@@ -681,15 +773,36 @@ export async function getDailyEntries(
   const cache = await readDiaryCache();
   const cached = cache?.[date];
 
-  const networkPromise = fetchAndCacheDailyEntries(userId, date).catch(
-    (error: CaughtError) => {
+  const networkPromise = (async () => {
+    try {
+      const summary = await apiFetch<DailyNutritionSummary>(
+        `nutrition/diary/${date}`,
+        { method: "GET" }
+      );
+      const pendingBlocks = await hasPendingDiaryOpsForDate(date);
+      if (pendingBlocks) {
+        // Keep local entries; refresh goals/hasProfile only.
+        const local = (await readDiaryCache())?.[date];
+        if (local) {
+          const merged: DailyNutritionSummary = {
+            ...local,
+            goals: summary.goals,
+            hasProfile: summary.hasProfile || local.hasProfile,
+          };
+          await writeDiaryDayCache(merged);
+          return merged;
+        }
+      }
+      await writeDiaryDayCache(summary);
+      return summary;
+    } catch (error: CaughtError) {
       console.warn(
         "[NutritionService] Background diary refresh failed:",
         error
       );
       return null;
     }
-  );
+  })();
 
   if (cached) {
     void networkPromise;
@@ -699,9 +812,9 @@ export async function getDailyEntries(
   const fresh = await networkPromise;
   if (fresh) return fresh;
 
-  throw new Error(
-    `No se pudo cargar el diario de ${date}: sin datos locales y falló la red`
-  );
+  const empty = syntheticEmptyDiaryDay(date);
+  await writeDiaryDayCache(empty);
+  return empty;
 }
 
 export async function updateFoodEntry(
@@ -748,6 +861,46 @@ export async function getMonthlySummary(
 
 // ==================== SHOPPING LIST ====================
 
+export async function readShoppingListCache(): Promise<ShoppingListItem[] | null> {
+  try {
+    const raw = await AsyncStorage.getItem(NUTRITION_SHOPPING_LIST_KEY);
+    if (raw == null) return null;
+    const parsed = JSON.parse(raw) as ShoppingListItem[];
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeShoppingListCache(
+  items: ShoppingListItem[]
+): Promise<void> {
+  await safeSetItem(NUTRITION_SHOPPING_LIST_KEY, JSON.stringify(items));
+}
+
+async function hasPendingShoppingOps(): Promise<boolean> {
+  const ops = await getPendingOperations();
+  return ops.some(
+    (op) =>
+      op.type === "CREATE_SHOPPING_ITEM" ||
+      op.type === "UPDATE_SHOPPING_ITEM" ||
+      op.type === "DELETE_SHOPPING_ITEM" ||
+      op.type === "TOGGLE_SHOPPING_PURCHASED" ||
+      op.type === "CLEAR_SHOPPING_PURCHASED" ||
+      op.type === "CLEAR_SHOPPING_ALL"
+  );
+}
+
+async function fetchAndCacheShoppingList(): Promise<ShoppingListItem[]> {
+  const list = await apiFetch<ShoppingListItem[]>("nutrition/shopping-list", {
+    method: "GET",
+  });
+  if (!(await hasPendingShoppingOps())) {
+    await writeShoppingListCache(list);
+  }
+  return list;
+}
+
 export async function addToShoppingList(
   item: Omit<ShoppingListItem, "id" | "createdAt" | "purchased" | "userId"> & {
     userId?: string;
@@ -759,12 +912,27 @@ export async function addToShoppingList(
   });
 }
 
+/** Local-first shopping list with background refresh. */
 export async function getShoppingList(
   _userId?: string,
 ): Promise<ShoppingListItem[]> {
-  return apiFetch<ShoppingListItem[]>("nutrition/shopping-list", {
-    method: "GET",
-  });
+  const cached = await readShoppingListCache();
+  const networkPromise = fetchAndCacheShoppingList().catch(
+    (error: CaughtError) => {
+      console.warn("[NutritionService] Shopping list refresh failed:", error);
+      return null;
+    }
+  );
+
+  if (cached) {
+    void networkPromise;
+    return cached;
+  }
+
+  const fresh = await networkPromise;
+  if (fresh) return fresh;
+
+  return [];
 }
 
 export async function updateShoppingListItem(

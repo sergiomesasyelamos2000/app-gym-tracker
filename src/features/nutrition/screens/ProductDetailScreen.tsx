@@ -45,6 +45,7 @@ import * as nutritionService from "../services/nutritionService";
 import {
   addFavoriteOffline,
   addFoodEntryOffline,
+  addShoppingItemOffline,
   rememberRecentProduct,
   removeFavoriteOffline,
   updateFoodEntryOffline,
@@ -340,14 +341,14 @@ export default function ProductDetailScreen({ route, navigation }: Props) {
     setAddingToCart(true);
     try {
       const apiUnit: FoodUnit = measureToFoodUnit(selectedMeasure);
-      await nutritionService.addToShoppingList({
+      await addShoppingItemOffline({
         userId: userProfile.userId,
         productCode: producto.code,
         productName: producto.name,
         productImage: producto.image ?? undefined,
         quantity: parseFloat(quantity) || 100,
         unit: apiUnit,
-        updatedAt: new Date(), // ✅ Agregar updatedAt
+        updatedAt: new Date(),
       });
       Alert.alert("¡Añadido!", "Producto agregado a la lista de compras");
     } catch (error) {

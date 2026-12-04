@@ -197,7 +197,7 @@ export default function MacrosScreen({ navigation }: Props) {
     }
   }, [user]);
 
-  // ✅ Función para verificar si existe perfil
+  // ✅ Función para verificar si existe perfil (local-first; keep Zustand offline)
   const checkUserProfile = async () => {
     if (!user?.id) return;
 
@@ -208,13 +208,10 @@ export default function MacrosScreen({ navigation }: Props) {
       setHasProfile(true);
       setShowSetupPrompt(false);
     } catch (error: CaughtError) {
-      // ✅ Check if it's a 401 Unauthorized error (real auth issue)
       const statusCode = getErrorStatusCode(error);
       if (statusCode === 401) {
         const messageLower = getErrorMessage(error)?.toLowerCase() || "";
 
-        // Check if it's truly an auth error (token expired, invalid, etc)
-        // Generic "Unauthorized" without context is treated as missing profile
         const isAuthError =
           (messageLower.includes("token") ||
             messageLower.includes("authentication") ||
@@ -224,7 +221,6 @@ export default function MacrosScreen({ navigation }: Props) {
           messageLower !== "unauthorized";
 
         if (isAuthError) {
-          // True auth error - session expired, redirect to login
           Alert.alert(
             "Sesión Expirada",
             "Tu sesión ha expirado. Por favor, inicia sesión nuevamente.",
@@ -232,11 +228,10 @@ export default function MacrosScreen({ navigation }: Props) {
               {
                 text: "OK",
                 onPress: () => {
-                  // Resetea la navegación completa al stack de Auth/Login
                   navigation.dispatch(
                     CommonActions.reset({
                       index: 0,
-                      routes: [{ name: "Auth" as never }], // o 'Login' dependiendo de tu estructura
+                      routes: [{ name: "Auth" as never }],
                     })
                   );
                 },
@@ -247,8 +242,16 @@ export default function MacrosScreen({ navigation }: Props) {
         }
       }
 
-      // ✅ 404 Not Found or any other error = Missing profile
-      // Show setup prompt to guide user to configuration
+      // Keep persisted profile when offline / transient failures.
+      const cached = useNutritionStore.getState().userProfile;
+      if (cached) {
+        setUserProfile(cached);
+        setHasProfile(true);
+        setShowSetupPrompt(false);
+        return;
+      }
+
+      // True missing profile (no local SoT)
       setHasProfile(false);
       setUserProfile(null);
       setShowSetupPrompt(true);
@@ -345,15 +348,21 @@ export default function MacrosScreen({ navigation }: Props) {
       if (requestId !== loadInFlightRef.current) return;
 
       setTodayEntries(data.entries);
-      setHasProfile(data.hasProfile);
+      const storeHasProfile =
+        useNutritionStore.getState().hasProfile ||
+        !!useNutritionStore.getState().userProfile;
+      const effectiveHasProfile = data.hasProfile || storeHasProfile;
+      setHasProfile(effectiveHasProfile);
 
       if (burnedInsights) {
         setBurnedByDate(burnedInsights.byDate);
         sessionsLoadedRef.current = true;
       }
 
-      if (!data.hasProfile) {
+      if (!effectiveHasProfile) {
         setShowSetupPrompt(true);
+      } else {
+        setShowSetupPrompt(false);
       }
     } catch (error: CaughtError) {
       if (requestId !== loadInFlightRef.current) return;
@@ -394,8 +403,14 @@ export default function MacrosScreen({ navigation }: Props) {
 
       console.warn("[MacrosScreen] loadEntriesForDate failed:", error);
       setTodayEntries([]);
-      setHasProfile(false);
-      setShowSetupPrompt(true);
+      const cachedProfile = useNutritionStore.getState().userProfile;
+      if (cachedProfile) {
+        setHasProfile(true);
+        setShowSetupPrompt(false);
+      } else {
+        setHasProfile(false);
+        setShowSetupPrompt(true);
+      }
     }
   };
 

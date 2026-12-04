@@ -79,8 +79,9 @@ describe("nutritionService local-first diary", () => {
     expect(result.entries[0].productName).toBe("Cached");
     expect(mockedApiFetch).toHaveBeenCalled();
 
-    await Promise.resolve();
-    await Promise.resolve();
+    // Flush background refresh (pending-op check + cache write).
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
 
     const next = JSON.parse(memory.get(NUTRITION_DIARY_CACHE_KEY) ?? "{}");
     expect(next["2026-10-15"].entries[0].productName).toBe("Fresh");
@@ -96,6 +97,17 @@ describe("nutritionService local-first diary", () => {
       "nutrition/diary/2026-10-16",
       expect.objectContaining({ method: "GET" }),
     );
+  });
+
+  it("persists synthetic empty day when offline and cache misses", async () => {
+    mockedApiFetch.mockRejectedValue(new Error("network down"));
+
+    const result = await getDailyEntries("u1", "2026-10-17");
+    expect(result.date).toBe("2026-10-17");
+    expect(result.entries).toEqual([]);
+    expect(memory.has(NUTRITION_DIARY_CACHE_KEY)).toBe(true);
+    const cache = JSON.parse(memory.get(NUTRITION_DIARY_CACHE_KEY)!);
+    expect(cache["2026-10-17"].entries).toEqual([]);
   });
 
   it("hasLocalDiarySnapshot distinguishes miss vs empty day hit", async () => {

@@ -68,6 +68,10 @@ import {
   type WeeklyActivitySuggestion,
 } from "../features/health";
 import * as nutritionService from "../features/nutrition/services/nutritionService";
+import {
+  updateMacroGoalsOffline,
+  updateUserProfileOffline,
+} from "../services/offlineNutritionService";
 import { resetExerciseCatalogCaches } from "../services/exerciseService";
 import { calculateMacroGoals } from "../utils/macroCalculator";
 import {
@@ -266,10 +270,7 @@ export default function ProfileScreen() {
             Math.round(userProfile.macroGoals.dailyCalories) +
             tdeeSuggestion.suggestedCalorieBump,
         };
-        const updated = await nutritionService.updateMacroGoals(
-          nextGoals,
-          user.id
-        );
+        const updated = await updateMacroGoalsOffline(nextGoals);
         setUserProfile(updated);
       } else if (tdeeSuggestion.suggestedActivityLevel) {
         const anthropometrics = {
@@ -280,10 +281,10 @@ export default function ProfileScreen() {
           anthropometrics,
           userProfile.goals
         );
-        const updated = await nutritionService.updateUserProfile(
-          { anthropometrics, macroGoals },
-          user.id
-        );
+        const updated = await updateUserProfileOffline({
+          anthropometrics,
+          macroGoals,
+        });
         setUserProfile(updated);
       }
       dismissSuggestion();

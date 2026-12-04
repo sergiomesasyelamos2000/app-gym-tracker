@@ -38,7 +38,7 @@ import {
   getEstimatedTimeToGoal,
   getRecommendedWeightChangeRange,
 } from "../../../utils/macroCalculator";
-import { updateUserProfile } from "../services/nutritionService";
+import { updateUserProfileOffline } from "../../../services/offlineNutritionService";
 import { leaveToPreviousScreen } from "../utils/nutritionNavigation";
 import type { ProfileStackParamList } from "../../profile/screens/ProfileStack";
 import { NutritionStackParamList } from "./NutritionStack";
@@ -226,7 +226,7 @@ export default function EditNutritionProfileScreen({
       };
 
       // Actualizar en el backend
-      const updatedProfile = await updateUserProfile(updates, currentUser.id);
+      const updatedProfile = await updateUserProfileOffline(updates);
 
       // Actualizar en el store local
       setUserProfile(updatedProfile);

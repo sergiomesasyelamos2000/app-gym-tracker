@@ -22,6 +22,12 @@ import { AppRefreshControl } from "../../common/components/AppRefreshControl";
 import { NutritionScreenHeader } from "../components/NutritionScreenHeader";
 import { ShoppingListSkeleton } from "../components/ShoppingListSkeleton";
 import { useNutritionStore } from "../../../store/useNutritionStore";
+import {
+  clearAllShoppingOffline,
+  clearPurchasedShoppingOffline,
+  deleteShoppingItemOffline,
+  toggleShoppingPurchasedOffline,
+} from "../../../services/offlineNutritionService";
 import * as nutritionService from "../services/nutritionService";
 
 type ShoppingListItem = ShoppingListItemResponseDto;
@@ -51,7 +57,8 @@ export default function ShoppingListScreen() {
       setItems(shoppingList);
     } catch (error) {
       console.error("Error loading shopping list:", error);
-      Alert.alert("Error", "No se pudo cargar la lista de compras");
+      // Local-first getShoppingList returns [] offline; only alert on unexpected failures.
+      setItems((prev) => prev);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -71,10 +78,7 @@ export default function ShoppingListScreen() {
     if (!userProfile) return;
 
     try {
-      const updatedItem = await nutritionService.togglePurchased(
-        itemId,
-        userProfile.userId
-      );
+      const updatedItem = await toggleShoppingPurchasedOffline(itemId);
       setItems((prevItems) =>
         prevItems.map((item) =>
           item.id === itemId
@@ -99,7 +103,7 @@ export default function ShoppingListScreen() {
           style: "destructive",
           onPress: async () => {
             try {
-              await nutritionService.deleteShoppingListItem(itemId);
+              await deleteShoppingItemOffline(itemId);
               setItems((prevItems) =>
                 prevItems.filter((item) => item.id !== itemId)
               );
@@ -134,7 +138,7 @@ export default function ShoppingListScreen() {
           style: "destructive",
           onPress: async () => {
             try {
-              await nutritionService.clearPurchasedItems(userProfile.userId);
+              await clearPurchasedShoppingOffline();
               setItems((prevItems) =>
                 prevItems.filter((item) => !item.purchased)
               );
@@ -169,7 +173,7 @@ export default function ShoppingListScreen() {
           style: "destructive",
           onPress: async () => {
             try {
-              await nutritionService.clearShoppingList(userProfile.userId);
+              await clearAllShoppingOffline();
               setItems([]);
             } catch (error) {
               console.error("Error clearing shopping list:", error);
