@@ -8,7 +8,7 @@ import { useRoutineFolderStore } from "../../store/useRoutineFolderStore";
 import { useSyncStore } from "../../store/useSyncStore";
 import { SYNC_QUEUE_KEY } from "../syncQueue";
 
-jest.mock("../../features/routine/services/routineService", () => ({
+jest.mock("../../features/routine/services/routineSessionsCacheEpoch", () => ({
   invalidateRoutineSessionsCacheWrites: jest.fn(),
 }));
 

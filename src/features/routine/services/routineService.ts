@@ -17,6 +17,13 @@ import {
   loadRoutineTitleMap,
   readRoutineId,
 } from "../utils/resolveSessionRoutineTitle";
+import { routineHasExerciseMedia } from "../utils/routineHasExerciseMedia";
+import {
+  getRoutineSessionsCacheWriteEpoch,
+  invalidateRoutineSessionsCacheWrites,
+} from "./routineSessionsCacheEpoch";
+
+export { invalidateRoutineSessionsCacheWrites };
 
 const ROUTINES_CACHE_KEY = "@routines_cache";
 const FOLDERS_CACHE_KEY = "@routine_folders_cache";
@@ -24,18 +31,6 @@ const SESSIONS_CACHE_KEY = "@sessions_cache_v2";
 const LOCAL_SESSIONS_KEY = "@local_sessions";
 const DEFAULT_SESSIONS_PAGE_SIZE = 50;
 const MAX_SESSION_PAGES = 40; // safety ceiling: 40 × 50 = 2000 sessions
-
-/** Bumped on logout so in-flight enrich cannot write the previous user's sessions. */
-let sessionsCacheWriteEpoch = 0;
-
-/**
- * Drop the sessions cache and invalidate in-flight persist writers.
- * Call from clearAuth / logout.
- */
-export function invalidateRoutineSessionsCacheWrites(): void {
-  sessionsCacheWriteEpoch += 1;
-  void AsyncStorage.removeItem(SESSIONS_CACHE_KEY);
-}
 
 export async function saveRoutine(
   routineRequestDto: RoutineRequestDto
@@ -237,14 +232,21 @@ export async function saveRoutineLayout(
 }
 
 export async function getRoutineById(id: string): Promise<RoutineResponseDto> {
-  // Cache-first for faster routine detail opening.
+  // Cache-first for faster routine detail opening, but skip stale entries that
+  // were cached before exercise static images were backfilled to Cloudinary.
   const routineFromIndividualCache = await getRoutineFromIndividualCache(id);
-  if (routineFromIndividualCache) {
+  if (
+    routineFromIndividualCache &&
+    routineHasExerciseMedia(routineFromIndividualCache)
+  ) {
     return routineFromIndividualCache;
   }
 
   const routineFromLocalCache = await getRoutineFromLocalCache(id);
-  if (routineFromLocalCache) {
+  if (
+    routineFromLocalCache &&
+    routineHasExerciseMedia(routineFromLocalCache)
+  ) {
     return routineFromLocalCache;
   }
 
@@ -258,7 +260,14 @@ export async function getRoutineById(id: string): Promise<RoutineResponseDto> {
 
     return routine;
   } catch (error: CaughtError) {
-    // Try main cache as last resort (might not have full details)
+    // Prefer any cached payload (even without media) over hard failure offline.
+    if (routineFromIndividualCache) {
+      return routineFromIndividualCache;
+    }
+    if (routineFromLocalCache) {
+      return routineFromLocalCache;
+    }
+
     const routineFromMainCache = await getRoutineFromMainCache(id);
     if (routineFromMainCache) {
       return routineFromMainCache;
@@ -486,9 +495,9 @@ export async function findRoutineSessionsAfter(
 export async function persistEnrichedSessionsCache(
   sessions: RoutineSessionListItem[]
 ): Promise<RoutineSessionListItem[]> {
-  const writeEpoch = sessionsCacheWriteEpoch;
+  const writeEpoch = getRoutineSessionsCacheWriteEpoch();
   const enriched = await enrichRoutineSessionsMedia(sessions);
-  if (writeEpoch !== sessionsCacheWriteEpoch) {
+  if (writeEpoch !== getRoutineSessionsCacheWriteEpoch()) {
     return enriched;
   }
   await AsyncStorage.setItem(SESSIONS_CACHE_KEY, JSON.stringify(enriched));
@@ -606,12 +615,12 @@ async function persistHealedTitlePatches(args: {
   routineId?: string;
 }): Promise<void> {
   if (args.patches.size === 0) return;
-  if (args.writeEpochAtStart !== sessionsCacheWriteEpoch) return;
+  if (args.writeEpochAtStart !== getRoutineSessionsCacheWriteEpoch()) return;
 
   try {
     const local = await readLocalPendingSessions();
     const patchedLocal = applyTitlePatchesToList(local, args.patches);
-    if (args.writeEpochAtStart !== sessionsCacheWriteEpoch) return;
+    if (args.writeEpochAtStart !== getRoutineSessionsCacheWriteEpoch()) return;
     if (patchedLocal.changed) {
       await AsyncStorage.setItem(
         LOCAL_SESSIONS_KEY,
@@ -622,7 +631,7 @@ async function persistHealedTitlePatches(args: {
     const global = await readCachedRoutineSessions();
     if (global) {
       const patchedGlobal = applyTitlePatchesToList(global, args.patches);
-      if (args.writeEpochAtStart !== sessionsCacheWriteEpoch) return;
+      if (args.writeEpochAtStart !== getRoutineSessionsCacheWriteEpoch()) return;
       if (patchedGlobal.changed) {
         await AsyncStorage.setItem(
           SESSIONS_CACHE_KEY,
@@ -638,7 +647,7 @@ async function persistHealedTitlePatches(args: {
           perRoutine as unknown as RoutineSessionListItem[],
           args.patches
         );
-        if (args.writeEpochAtStart !== sessionsCacheWriteEpoch) return;
+        if (args.writeEpochAtStart !== getRoutineSessionsCacheWriteEpoch()) return;
         if (patchedPerRoutine.changed) {
           await AsyncStorage.setItem(
             routineSessionCacheKey(args.routineId),
@@ -756,13 +765,13 @@ export type RoutineSessionsLoadOutcome =
  */
 export async function loadRoutineSessionsOutcome(): Promise<RoutineSessionsLoadOutcome> {
   // Capture before any await so logout during in-flight work can invalidate writes.
-  const writeEpochAtStart = sessionsCacheWriteEpoch;
+  const writeEpochAtStart = getRoutineSessionsCacheWriteEpoch();
   const cached = await readCachedRoutineSessions();
   const localSessions = await readLocalPendingSessions();
 
   const networkPromise = (async () => {
     const apiSessions = await fetchAllRoutineSessionsUncached();
-    if (writeEpochAtStart !== sessionsCacheWriteEpoch) {
+    if (writeEpochAtStart !== getRoutineSessionsCacheWriteEpoch()) {
       return apiSessions;
     }
     // Keep unsynced local workouts in the cache write, not only the API page.
@@ -821,13 +830,13 @@ export async function loadRoutineSessionsOutcome(): Promise<RoutineSessionsLoadO
  * sessions so offline workouts do not disappear from Progress / Detail.
  */
 export async function refreshRoutineSessionsOutcome(): Promise<RoutineSessionsLoadOutcome> {
-  const writeEpochAtStart = sessionsCacheWriteEpoch;
+  const writeEpochAtStart = getRoutineSessionsCacheWriteEpoch();
   const localSessions = await readLocalPendingSessions();
   const titleMap = await loadRoutineTitleMap();
 
   try {
     const apiSessions = await fetchAllRoutineSessionsUncached();
-    if (writeEpochAtStart !== sessionsCacheWriteEpoch) {
+    if (writeEpochAtStart !== getRoutineSessionsCacheWriteEpoch()) {
       return {
         status: "ok",
         sessions: await enrichRoutineSessionsMedia(
@@ -1059,7 +1068,7 @@ export async function findRoutineSessions(
     localForRoutine.length > 0 ||
     globalForRoutine.length > 0;
 
-  const writeEpochAtStart = sessionsCacheWriteEpoch;
+  const writeEpochAtStart = getRoutineSessionsCacheWriteEpoch();
 
   const networkPromise = apiFetch<RoutineSessionEntity[]>(
     `routines/${id}/sessions`,

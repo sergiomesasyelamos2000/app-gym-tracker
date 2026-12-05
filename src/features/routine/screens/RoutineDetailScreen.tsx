@@ -132,10 +132,11 @@ import {
   type NextSetSummaryOptions,
 } from "../utils/workoutLiveHelpers";
 import {
+  getStaticExerciseImageUrl,
   normalizeExerciseImage,
   normalizeExercisesImage,
-  getStaticExerciseImageUrl,
 } from "../utils/normalizeExerciseImage";
+import { routineHasExerciseMedia } from "../utils/routineHasExerciseMedia";
 import { WorkoutStackParamList } from "./WorkoutStack";
 import { useShallow } from "zustand/react/shallow";
 
@@ -984,8 +985,12 @@ export default function RoutineDetailScreen() {
       return;
     }
 
-    // If routine comes from list as summary (without routineExercises), hydrate full detail by id.
-    const shouldFetchById = !hasInitialRoutine || !hasEmbeddedExercises;
+    // Hydrate when missing exercises, or when cached/nav payload lacks static images
+    // (e.g. after Cloudinary backfill while an older cache still has empty imageUrl).
+    const shouldFetchById =
+      !hasInitialRoutine ||
+      !hasEmbeddedExercises ||
+      !routineHasExerciseMedia(routine as RoutineResponseDto | undefined);
     if (!shouldFetchById) {
       return;
     }

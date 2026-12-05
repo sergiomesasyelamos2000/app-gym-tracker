@@ -15,11 +15,8 @@ import React, {
 import {
   Alert,
   Animated,
-  FlatList,
   ImageStyle,
-  Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleProp,
   StyleSheet,
@@ -28,7 +25,7 @@ import {
   View,
 } from "react-native";
 import { RFValue } from "react-native-responsive-fontsize";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type { ExerciseRequestDto, SetRequestDto } from "@sergiomesasyelamos2000/shared";
 import CachedExerciseImage from "../components/CachedExerciseImage";
 import { getExerciseThumbnailUrl } from "../features/routine/utils/normalizeExerciseImage";
@@ -421,7 +418,6 @@ export default function HomeScreen() {
   const scaleAnim = useState(new Animated.Value(1))[0];
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const scrollViewRef = useRef<ScrollView>(null);
-  const insets = useSafeAreaInsets();
   const firstLoadInFlightRef = useRef(false);
   const mountedRef = useRef(true);
   const loadEpochRef = useRef(useNavigationStore.getState().homeGateEpoch);
@@ -538,52 +534,88 @@ export default function HomeScreen() {
       mountedRef.current &&
       useNavigationStore.getState().homeGateEpoch === epoch;
 
-    await runHomeInitialLoad(
-      {
-        userId: user?.id ?? null,
-        epoch,
-        isCurrent,
-        readCache: readCachedRoutineSessions,
-        fetchFirstPage: () => findRoutineSessionsPage({ limit: 50 }),
-        refreshFullHistory: async () => {
-          const pages = await fetchAllRoutineSessionsUncached();
-          if (!isCurrent()) {
-            return pages;
-          }
-          return persistEnrichedSessionsCache(pages);
+    try {
+      await runHomeInitialLoad(
+        {
+          userId: user?.id ?? null,
+          epoch,
+          isCurrent,
+          readCache: readCachedRoutineSessions,
+          fetchFirstPage: () => findRoutineSessionsPage({ limit: 50 }),
+          refreshFullHistory: async () => {
+            const pages = await fetchAllRoutineSessionsUncached();
+            if (!isCurrent()) {
+              return pages;
+            }
+            return persistEnrichedSessionsCache(pages);
+          },
+          completeFromFirstPage: async (page) => {
+            const rest =
+              page.hasMore && page.nextCursor
+                ? await findRoutineSessionsAfter(page.nextCursor)
+                : [];
+            const all = [...page.items, ...rest];
+            if (!isCurrent()) {
+              return all;
+            }
+            return persistEnrichedSessionsCache(all);
+          },
         },
-        completeFromFirstPage: async (page) => {
-          const rest =
-            page.hasMore && page.nextCursor
-              ? await findRoutineSessionsAfter(page.nextCursor)
-              : [];
-          const all = [...page.items, ...rest];
-          if (!isCurrent()) {
-            return all;
-          }
-          return persistEnrichedSessionsCache(all);
-        },
-      },
-      {
-        onReady: (sessionsData) => {
-          applySessions(
-            sessionsData as Parameters<typeof mapSessionsWithTotals>[0]
-          );
-          setInitialLoading(false);
-          setRefreshing(false);
-          markHomeReady(epoch);
-        },
-        onBackground: (sessionsData) => {
-          if (paintGenerationRef.current !== generation) {
-            return;
-          }
-          applySessions(
-            sessionsData as Parameters<typeof mapSessionsWithTotals>[0]
-          );
-        },
+        {
+          onReady: (sessionsData) => {
+            applySessions(
+              sessionsData as Parameters<typeof mapSessionsWithTotals>[0]
+            );
+            setInitialLoading(false);
+            setRefreshing(false);
+            markHomeReady(epoch);
+          },
+          onBackground: (sessionsData) => {
+            if (paintGenerationRef.current !== generation) {
+              return;
+            }
+            applySessions(
+              sessionsData as Parameters<typeof mapSessionsWithTotals>[0]
+            );
+          },
+        }
+      );
+
+      // If the load aborted mid-flight (stale epoch) without onReady, do not
+      // leave this epoch's firstLoad lock stuck forever.
+      if (
+        isCurrent() &&
+        !useNavigationStore.getState().homeReady &&
+        mountedRef.current
+      ) {
+        setInitialLoading(false);
+        markHomeReady(epoch);
       }
-    );
+    } finally {
+      if (loadEpochRef.current === epoch) {
+        firstLoadInFlightRef.current = false;
+      }
+    }
   }, [user?.id, applySessions, markHomeReady]);
+
+  // Fast Refresh / remount can reset local initialLoading while zustand
+  // homeReady stays true — unlock the skeleton immediately in that case.
+  useEffect(() => {
+    if (useNavigationStore.getState().homeReady) {
+      setInitialLoading(false);
+    }
+  }, []);
+
+  // After logout/login (epoch bump) while still focused on Home, focus effect
+  // may not re-fire — kick the first load from the epoch change itself.
+  useEffect(() => {
+    return useNavigationStore.subscribe((state, prevState) => {
+      if (state.homeGateEpoch === prevState.homeGateEpoch) return;
+      if (!state.homeReady) {
+        void runFirstHomeLoad();
+      }
+    });
+  }, [runFirstHomeLoad]);
 
   useFocusEffect(
     useCallback(() => {
@@ -598,6 +630,8 @@ export default function HomeScreen() {
       if (!homeReady) {
         void runFirstHomeLoad();
       } else {
+        // homeReady survived a remount; don't leave the skeleton stuck.
+        setInitialLoading(false);
         void refreshFullHistory();
       }
     }, [runFirstHomeLoad, refreshFullHistory, fadeAnim])
@@ -684,6 +718,8 @@ export default function HomeScreen() {
   // Renderizar SessionCard como componente separado para mejor performance
   const renderSessionCard = useCallback(
     ({ item: session }: { item: SessionWithTotals }) => {
+      // section pad 16×2 + card margin 4×2 (=40). Two-col also needs row gap 12
+      // and the other card's margins (=+20) → 60 total.
       const cardWidth =
         responsive.sessionColumns === 2
           ? (responsive.width - 60) / 2
@@ -706,8 +742,10 @@ export default function HomeScreen() {
             {
               backgroundColor: theme.card,
               shadowColor: theme.shadowColor,
-              borderWidth: isDark ? 1 : 0,
-              borderColor: theme.border,
+              // Soft edge definition so we don't rely on wide side shadows
+              // (Android elevation clips sideways and looks "cut").
+              borderWidth: 1,
+              borderColor: isDark ? theme.border : "rgba(15, 23, 42, 0.06)",
               width: cardWidth,
             },
           ]}
@@ -877,12 +915,7 @@ export default function HomeScreen() {
         },
       ]}
     >
-      <SafeAreaView
-        style={[
-          styles.safeArea,
-          Platform.OS === "android" ? { paddingTop: insets.top } : null,
-        ]}
-      >
+      <SafeAreaView edges={["top"]} style={styles.safeArea}>
         {initialLoading ? (
           <HomeScreenSkeleton />
         ) : (
@@ -965,9 +998,11 @@ export default function HomeScreen() {
                       {
                         backgroundColor: theme.card,
                         shadowColor: theme.shadowColor,
+                        borderColor: isDark
+                          ? theme.border
+                          : "rgba(15, 23, 42, 0.06)",
+                        borderWidth: 1,
                         borderLeftColor: theme.error,
-                        borderWidth: isDark ? 1 : 0,
-                        borderColor: theme.border,
                         borderLeftWidth: 4,
                       },
                     ]}
@@ -1069,21 +1104,36 @@ export default function HomeScreen() {
                     </Text>
                   </TouchableOpacity>
                 </Animated.View>
+              ) : responsive.sessionColumns === 2 ? (
+                <View style={styles.sessionsContainer}>
+                  {Array.from(
+                    {
+                      length: Math.ceil(
+                        sessions.length / responsive.sessionColumns
+                      ),
+                    },
+                    (_, rowIndex) => {
+                      const start = rowIndex * responsive.sessionColumns;
+                      const rowItems = sessions.slice(
+                        start,
+                        start + responsive.sessionColumns
+                      );
+                      return (
+                        <View key={`session-row-${rowIndex}`} style={styles.sessionRow}>
+                          {rowItems.map((session) =>
+                            renderSessionCard({ item: session })
+                          )}
+                        </View>
+                      );
+                    }
+                  )}
+                </View>
               ) : (
-                <FlatList
-                  data={sessions}
-                  renderItem={renderSessionCard}
-                  keyExtractor={(item) => item.id}
-                  numColumns={responsive.sessionColumns}
-                  key={responsive.sessionColumns} // Force remount when columns change
-                  scrollEnabled={false}
-                  columnWrapperStyle={
-                    responsive.sessionColumns === 2
-                      ? styles.sessionRow
-                      : undefined
-                  }
-                  contentContainerStyle={styles.sessionsContainer}
-                />
+                <View style={styles.sessionsContainer}>
+                  {sessions.map((session) =>
+                    renderSessionCard({ item: session })
+                  )}
+                </View>
               )}
             </View>
           </View>
@@ -1106,6 +1156,8 @@ const styles = StyleSheet.create({
   },
   contentWrapper: {
     flex: 1,
+    overflow: "visible",
+    paddingBottom: 16,
   },
   header: {
     paddingHorizontal: 20,
@@ -1208,27 +1260,30 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.3)",
   },
   actionsSection: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     marginBottom: 24,
+    overflow: "visible",
   },
   actionsSectionAfterHeader: {
     marginTop: 20,
   },
   actionsGrid: {
     gap: 16,
+    overflow: "visible",
   },
   actionButton: {
     flexDirection: "row",
     alignItems: "center",
     padding: 20,
+    marginHorizontal: 4,
     borderRadius: 20,
     shadowOffset: {
       width: 0,
-      height: 4,
+      height: 2,
     },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
   startWorkout: {
     borderLeftWidth: 4,
@@ -1262,11 +1317,13 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
   section: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     marginBottom: 24,
+    overflow: "visible",
   },
   sectionHeader: {
     marginBottom: 16,
+    paddingHorizontal: 4,
   },
   sectionTitle: {
     fontSize: RFValue(20),
@@ -1279,14 +1336,16 @@ const styles = StyleSheet.create({
   sessionCard: {
     borderRadius: 16,
     padding: 16,
-    marginBottom: 12,
+    marginHorizontal: 4,
+    // Extra vertical room so the soft bottom lift isn't clipped by the next card.
+    marginBottom: 14,
     shadowOffset: {
       width: 0,
-      height: 2,
+      height: 1,
     },
     shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowRadius: 3,
+    elevation: 1,
   },
   sessionHeader: {
     marginBottom: 12,
@@ -1413,11 +1472,16 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   sessionRow: {
+    flexDirection: "row",
     justifyContent: "space-between",
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 4,
+    overflow: "visible",
   },
   sessionsContainer: {
-    gap: 12,
+    gap: 2,
+    paddingTop: 6,
+    paddingBottom: 12,
+    overflow: "visible",
   },
 });

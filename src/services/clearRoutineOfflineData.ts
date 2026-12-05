@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { invalidateRoutineSessionsCacheWrites } from "../features/routine/services/routineService";
+import { invalidateRoutineSessionsCacheWrites } from "../features/routine/services/routineSessionsCacheEpoch";
 import { useRoutineFolderStore } from "../store/useRoutineFolderStore";
 import { useSyncStore } from "../store/useSyncStore";
 import {

@@ -191,8 +191,13 @@ export default function AuthScreen() {
   }, [googleClientIds.ios, googleClientIds.web]);
 
   useEffect(() => {
+    // New Architecture: this API is a no-op and logs a warning if called.
+    const fabricEnabled = Boolean(
+      (globalThis as { nativeFabricUIManager?: unknown }).nativeFabricUIManager
+    );
     if (
       Platform.OS === "android" &&
+      !fabricEnabled &&
       UIManager.setLayoutAnimationEnabledExperimental
     ) {
       UIManager.setLayoutAnimationEnabledExperimental(true);

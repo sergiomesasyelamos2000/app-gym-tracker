@@ -105,11 +105,18 @@ LocaleConfig.locales["es"] = {
 };
 LocaleConfig.defaultLocale = "es";
 
-if (
-  Platform.OS === "android" &&
-  UIManager.setLayoutAnimationEnabledExperimental
-) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
+{
+  // New Architecture: this API is a no-op and logs a warning if called.
+  const fabricEnabled = Boolean(
+    (globalThis as { nativeFabricUIManager?: unknown }).nativeFabricUIManager
+  );
+  if (
+    Platform.OS === "android" &&
+    !fabricEnabled &&
+    UIManager.setLayoutAnimationEnabledExperimental
+  ) {
+    UIManager.setLayoutAnimationEnabledExperimental(true);
+  }
 }
 
 const MEAL_CONFIG: Record<
