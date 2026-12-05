@@ -1,6 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ExerciseRequestDto } from "@sergiomesasyelamos2000/shared";
-import { ENV } from "../../environments/environment";
 import {
   EXERCISE_CACHE_KEY,
   EXERCISE_CATALOG_TTL_MS,
@@ -21,8 +20,10 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock")
 );
 
-jest.mock("../../environments/environment", () => ({
-  ENV: { API_URL: "http://test.local/api" },
+const mockGetApiBaseUrl = jest.fn(() => "http://test.local/api");
+
+jest.mock("../../environments/apiEnvironment", () => ({
+  getApiBaseUrl: () => mockGetApiBaseUrl(),
 }));
 
 const makeExercise = (
@@ -100,10 +101,10 @@ describe("exerciseCatalogCache", () => {
     await writeExerciseCatalog([makeExercise()], Date.now());
     expect(peekExerciseCatalog()).not.toBeNull();
 
-    (ENV as { API_URL: string }).API_URL = "http://other.local/api";
+    mockGetApiBaseUrl.mockReturnValue("http://other.local/api");
     expect(peekExerciseCatalog()).toBeNull();
 
-    (ENV as { API_URL: string }).API_URL = "http://test.local/api";
+    mockGetApiBaseUrl.mockReturnValue("http://test.local/api");
   });
 
   it("upserts a new exercise at the front of memory", async () => {

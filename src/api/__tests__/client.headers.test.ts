@@ -11,8 +11,8 @@ jest.mock("../../store/useAuthStore", () => ({
   },
 }));
 
-jest.mock("../../environments/environment", () => ({
-  ENV: { API_URL: "https://api.example.com" },
+jest.mock("../../environments/apiEnvironment", () => ({
+  getApiBaseUrl: () => "https://api.example.com",
 }));
 
 describe("apiFetch auth headers", () => {

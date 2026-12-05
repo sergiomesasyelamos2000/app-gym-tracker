@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ApiError, apiFetch } from "../api/client";
-import { ENV } from "../environments/environment";
+import { getApiBaseUrl } from "../environments/apiEnvironment";
 import type {
   CreateExerciseDto,
   EquipmentDto,
@@ -105,7 +105,7 @@ const normalizeApiUrl = (value: string) =>
 async function isCacheFromCurrentApi(): Promise<boolean> {
   const stored = await AsyncStorage.getItem(CACHE_KEYS.API_URL);
   if (!stored) return false;
-  return normalizeApiUrl(stored) === normalizeApiUrl(ENV.API_URL);
+  return normalizeApiUrl(stored) === normalizeApiUrl(getApiBaseUrl());
 }
 
 async function safeSetItem(key: string, value: string): Promise<void> {

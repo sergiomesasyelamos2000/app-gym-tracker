@@ -14,6 +14,7 @@ import {
   HeartPulse,
   LogOut,
   Moon,
+  Server,
   Shield,
   Trash2,
   User,
@@ -79,6 +80,13 @@ import {
   TERMS_OF_USE_URL,
 } from "../features/common/constants/legalUrls";
 import { openExternalUrl } from "../features/common/utils/openExternalUrl";
+import {
+  getApiBaseUrl,
+  getSelectedApiEnvironment,
+  type ApiEnvironmentSelection,
+} from "../environments/apiEnvironment";
+import { switchApiEnvironment } from "../services/switchApiEnvironment";
+import { useApiEnvironmentStore } from "../store/useApiEnvironmentStore";
 
 const AI_DATA_SHARING_DETAILS = [
   {
@@ -173,6 +181,47 @@ export default function ProfileScreen() {
     useState<WeeklyActivitySuggestion | null>(null);
   const [restSummary, setRestSummary] = useState<RestSummary | null>(null);
   const [isApplyingSuggestion, setIsApplyingSuggestion] = useState(false);
+  const [isSwitchingApiEnv, setIsSwitchingApiEnv] = useState(false);
+  const apiEnvMode = useApiEnvironmentStore((state) => state.mode);
+  const selectedApiEnv = getSelectedApiEnvironment();
+  const effectiveApiUrl = getApiBaseUrl();
+
+  const handleApiEnvironmentSelect = useCallback(
+    (selection: ApiEnvironmentSelection) => {
+      if (selection === getSelectedApiEnvironment() || isSwitchingApiEnv) {
+        return;
+      }
+
+      Alert.alert(
+        "Cambiar entorno de API",
+        "Se cerrará la sesión y se limpiará la caché ligada a la API. ¿Continuar?",
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Cambiar",
+            style: "destructive",
+            onPress: () => {
+              void (async () => {
+                setIsSwitchingApiEnv(true);
+                try {
+                  await switchApiEnvironment(selection);
+                } catch (error) {
+                  console.warn("[Profile] API env switch failed", error);
+                  Alert.alert(
+                    "Error",
+                    "No se pudo cambiar el entorno. Inténtalo de nuevo."
+                  );
+                } finally {
+                  setIsSwitchingApiEnv(false);
+                }
+              })();
+            },
+          },
+        ]
+      );
+    },
+    [isSwitchingApiEnv]
+  );
 
   useEffect(() => {
     void refreshHealthStatus();
@@ -1111,6 +1160,111 @@ export default function ProfileScreen() {
                     : theme.inputBackground
                 }
               />
+            </View>
+          </View>
+        </View>
+
+        {/* API Environment */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
+            ENTORNO
+          </Text>
+
+          <View
+            style={[
+              styles.settingsGroup,
+              { backgroundColor: theme.card, borderColor: theme.border },
+            ]}
+          >
+            <View
+              style={[
+                styles.settingRow,
+                {
+                  flexDirection: "column",
+                  alignItems: "stretch",
+                  paddingVertical: 14,
+                },
+              ]}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <View
+                  style={[
+                    styles.settingIconContainer,
+                    { backgroundColor: theme.info + "20" },
+                  ]}
+                >
+                  <Server color={theme.info} size={20} />
+                </View>
+                <View style={styles.settingContent}>
+                  <Text style={[styles.settingTitle, { color: theme.text }]}>
+                    API
+                  </Text>
+                  <Text
+                    style={[
+                      styles.settingSubtitle,
+                      { color: theme.textSecondary },
+                    ]}
+                    numberOfLines={2}
+                  >
+                    {effectiveApiUrl}
+                    {apiEnvMode === "default" ? " (build)" : ""}
+                  </Text>
+                </View>
+                {isSwitchingApiEnv ? (
+                  <ActivityIndicator color={theme.primary} size="small" />
+                ) : null}
+              </View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  marginTop: 12,
+                  marginLeft: 52,
+                  gap: 8,
+                }}
+              >
+                {(
+                  [
+                    { value: "production" as const, label: "Producción" },
+                    { value: "local" as const, label: "Local" },
+                  ] as const
+                ).map(({ value, label }) => {
+                  const selected = selectedApiEnv === value;
+                  return (
+                    <TouchableOpacity
+                      key={value}
+                      accessibilityRole="button"
+                      accessibilityState={{
+                        selected,
+                        disabled: isSwitchingApiEnv,
+                      }}
+                      disabled={isSwitchingApiEnv}
+                      onPress={() => handleApiEnvironmentSelect(value)}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        alignItems: "center",
+                        backgroundColor: selected
+                          ? theme.selection
+                          : theme.backgroundSecondary,
+                        borderWidth: 1,
+                        borderColor: selected ? theme.primary : theme.border,
+                        opacity: isSwitchingApiEnv ? 0.6 : 1,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight: selected ? "700" : "500",
+                          color: selected ? theme.primary : theme.textSecondary,
+                        }}
+                      >
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
           </View>
         </View>

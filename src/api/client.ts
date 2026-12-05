@@ -1,8 +1,6 @@
-import { ENV } from "../environments/environment";
+import { getApiBaseUrl } from "../environments/apiEnvironment";
 import { Alert } from "react-native";
 import { useAuthStore } from "../store/useAuthStore";
-
-const BASE_URL = ENV.API_URL;
 
 // Track if a token refresh is in progress to prevent multiple simultaneous refresh attempts
 let isRefreshing = false;
@@ -82,7 +80,7 @@ async function attemptTokenRefresh(): Promise<boolean> {
   refreshPromise = (async () => {
     try {
       // Call refresh endpoint directly (without using apiFetch to avoid recursion)
-      const response = await fetch(`${BASE_URL}/auth/refresh`, {
+      const response = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -218,7 +216,7 @@ export async function apiFetch<T = unknown>(
     baseHeaders["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`${BASE_URL}/${endpoint}`, {
+  const response = await fetch(`${getApiBaseUrl()}/${endpoint}`, {
     ...restOptions,
     headers: {
       ...baseHeaders,

@@ -35,6 +35,7 @@
         "image": "macos-sequoia-15.6-xcode-26.2"
       },
       "env": {
+        "EXPO_PUBLIC_API_URL": "https://api-gym-tracker.onrender.com/api",
         "EXPO_PUBLIC_GOOGLE_CLIENT_ID_IOS": "1029378599483-9b2ho2kkigj6foqvjuji2lslunvrm3bv.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_CLIENT_ID_WEB": "1029378599483-9r1n6v0tno8925jfmi71aghh97avno5i.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_CLIENT_ID_ANDROID": "1029378599483-55i89a23olo9k8pvidrveh2pkfn1cuni.apps.googleusercontent.com",
@@ -49,6 +50,7 @@
       "prebuildCommand": "npx expo prebuild --clean",
       "autoIncrement": true,
       "env": {
+        "EXPO_PUBLIC_API_URL": "https://api-gym-tracker.onrender.com/api",
         "EXPO_PUBLIC_GOOGLE_CLIENT_ID_IOS": "1029378599483-9b2ho2kkigj6foqvjuji2lslunvrm3bv.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_CLIENT_ID_WEB": "1029378599483-9r1n6v0tno8925jfmi71aghh97avno5i.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_CLIENT_ID_ANDROID": "1029378599483-55i89a23olo9k8pvidrveh2pkfn1cuni.apps.googleusercontent.com",

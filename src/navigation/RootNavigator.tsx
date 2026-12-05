@@ -24,6 +24,7 @@ import VerifyEmailScreen from "../features/login/screens/VerifyEmailScreen";
 import OnboardingScreen from "../features/onboarding/screens/OnboardingScreen";
 import { prefetchProductCatalog } from "../features/nutrition/services/nutritionService";
 import { prefetchExerciseCatalog } from "../services/exerciseService";
+import { useApiEnvironmentStore } from "../store/useApiEnvironmentStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useOnboardingStore } from "../store/useOnboardingStore";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
@@ -38,6 +39,9 @@ export const RootNavigator = () => {
     (state) => state.hasSeenOnboarding
   );
   const onboardingHydrated = useOnboardingStore((state) => state.hasHydrated);
+  const apiEnvironmentHydrated = useApiEnvironmentStore(
+    (state) => state.hasHydrated
+  );
   useSubscriptionStore((state) => state.setSubscription);
   const [isInitializing, setIsInitializing] = useState(true);
   const hasWarmedUpCatalogRef = useRef(false);
@@ -90,7 +94,7 @@ export const RootNavigator = () => {
     };
   }, [isAuthenticated, isInitializing]);
 
-  if (isInitializing || !onboardingHydrated) {
+  if (isInitializing || !onboardingHydrated || !apiEnvironmentHydrated) {
     return (
       <View
         style={[

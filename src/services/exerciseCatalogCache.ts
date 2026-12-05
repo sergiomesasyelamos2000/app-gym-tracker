@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ExerciseRequestDto } from "@sergiomesasyelamos2000/shared";
-import { ENV } from "../environments/environment";
+import { getApiBaseUrl } from "../environments/apiEnvironment";
 
 export const EXERCISE_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
 export const EXERCISE_CACHE_KEY = "@exercises_cache_v5";
@@ -37,7 +37,7 @@ let catalogWriteGeneration = 0;
 const normalizeApiUrl = (value: string) =>
   value.trim().replace(/\/+$/, "").toLowerCase();
 
-const currentApiUrl = () => normalizeApiUrl(ENV.API_URL);
+const currentApiUrl = () => normalizeApiUrl(getApiBaseUrl());
 
 const isStorageFullError = (error: unknown): boolean => {
   const message = error instanceof Error ? error.message : String(error || "");
